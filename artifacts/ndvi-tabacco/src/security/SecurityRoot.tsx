@@ -288,7 +288,7 @@ function ClerkProviderWithRoutes() {
 
   useEffect(() => {
     document.documentElement.lang = language;
-    document.title = `NitroCrop NDVI — ${t("Supporto alla fertilizzazione azotata")}`;
+    document.title = "NitroCrop NDVI";
   }, [language]);
 
   return (
