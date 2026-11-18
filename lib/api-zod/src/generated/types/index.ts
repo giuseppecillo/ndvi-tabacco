@@ -10,6 +10,8 @@ export * from './account';
 export * from './accountRole';
 export * from './accountStatus';
 export * from './acknowledgePrivacyBody';
+export * from './clerkEmailEventInput';
+export * from './clerkEmailEventInputData';
 export * from './createPrivacyRequestBody';
 export * from './createPrivacyRequestBodyType';
 export * from './cropCatalogue';

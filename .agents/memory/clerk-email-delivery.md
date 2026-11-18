@@ -1,0 +1,33 @@
+---
+name: Clerk email delivery boundaries
+description: Preserve the current Clerk integration when adding SMTP; verify before parsing and distinguish durable receipts from exactly-once SMTP.
+---
+
+Mantenere dominio, proxy, chiavi e logica di autenticazione esistenti quando si
+lavora sull'invio SMTP. Non disattivare Delivered by Clerk senza autorizzazione
+successiva al collaudo.
+
+**Why:** il titolare richiede un trasporto email aggiuntivo, non una migrazione
+dell'autenticazione; un errore nell'invio può impedire il recupero account.
+
+**How to apply:** verificare l'evento nello schema ufficiale e nell'SDK corrente,
+senza presumere il plurale. Non leggere né registrare payload reali per fare
+diagnostica e non usare credenziali Production nello sviluppo ordinario.
+
+Verificare la firma sul corpo originale, quindi effettuare esplicitamente il
+parsing JSON. Non dipendere dal valore restituito da Svix `verify`.
+
+**Why:** Svix 2.x installato valida la firma ma restituisce `undefined`, a
+differenza degli esempi che assumono un payload restituito; quei webhook validi
+verrebbero erroneamente respinti.
+
+**How to apply:** conservare un test HTTP con firma reale sintetica e JSON
+formattato con spazi; controllare nuovamente il contratto SDK agli aggiornamenti.
+
+Distinguere deduplicazione persistente, accettazione SMTP e recapito in inbox.
+
+**Why:** SMTP e PostgreSQL non condividono una transazione; un crash dopo
+accettazione e prima della ricevuta persistente può produrre duplicati al retry.
+
+**How to apply:** non promettere “exactly once”, non confermare webhook prima
+dell'accettazione SMTP e del COMMIT, e mantenere supervisione dei retry falliti.

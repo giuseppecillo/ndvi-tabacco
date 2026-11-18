@@ -22,6 +22,7 @@ import type {
 import type {
   Account,
   AcknowledgePrivacyBody,
+  ClerkEmailEventInput,
   CreatePrivacyRequestBody,
   CropCatalogue,
   ExportMyData200,
@@ -56,6 +57,74 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+
+export const getReceiveClerkEmailUrl = () => {
+
+
+
+
+  return `/api/webhooks/clerk-email`
+}
+
+/**
+ * Svix-signed raw JSON. Verified before parsing. Only email.created with delivered_by_clerk=false is sent.
+ */
+export const receiveClerkEmail = async (clerkEmailEventInput: ClerkEmailEventInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getReceiveClerkEmailUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      clerkEmailEventInput,)
+  }
+);}
+
+
+
+
+export const getReceiveClerkEmailMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveClerkEmail>>, TError,{data: BodyType<ClerkEmailEventInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof receiveClerkEmail>>, TError,{data: BodyType<ClerkEmailEventInput>}, TContext> => {
+
+const mutationKey = ['receiveClerkEmail'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof receiveClerkEmail>>, {data: BodyType<ClerkEmailEventInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  receiveClerkEmail(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReceiveClerkEmailMutationResult = NonNullable<Awaited<ReturnType<typeof receiveClerkEmail>>>
+    export type ReceiveClerkEmailMutationBody = BodyType<ClerkEmailEventInput>
+    export type ReceiveClerkEmailMutationError = ErrorType<void>
+
+    export const useReceiveClerkEmail = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveClerkEmail>>, TError,{data: BodyType<ClerkEmailEventInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof receiveClerkEmail>>,
+        TError,
+        {data: BodyType<ClerkEmailEventInput>},
+        TContext
+      > => {
+      return useMutation(getReceiveClerkEmailMutationOptions(options));
+    }
 
 export const getGetVarietyTemplatesUrl = (params: GetVarietyTemplatesParams,) => {
   const normalizedParams = new URLSearchParams();

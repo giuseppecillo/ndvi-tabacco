@@ -33,3 +33,4 @@
 - [Instradamento database](backend-routing-verification.md) — Il preflight Supabase non prova che ogni modulo usi quella connessione; verificare i consumer prima di dichiarare migrazioni concluse.
 - [Varietà proposte](user-variety-approval.md) — Salvataggio esplicito dell’utente, revisione in Amministrazione, catalogo condiviso solo dopo approvazione.
 - [Clerk diretto](clerk-direct-support.md) — Preservare la stessa istanza Production; non attivare il passaggio senza conferma sul proxy gestito al deployment.
+- [Email Clerk via SMTP](clerk-email-delivery.md) — Preservare l’autenticazione; firma prima del parsing e ricevute durevoli non equivalgono a SMTP exactly-once.

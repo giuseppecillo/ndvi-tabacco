@@ -11,6 +11,27 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /webhooks/clerk-email:
+    post:
+      operationId: receiveClerkEmail
+      security: []
+      description: Svix-signed raw JSON. Verified before parsing. Only email.created with delivered_by_clerk=false is sent.
+      parameters:
+        - { name: svix-id, in: header, required: true, schema: { type: string } }
+        - { name: svix-timestamp, in: header, required: true, schema: { type: string } }
+        - { name: svix-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClerkEmailEventInput" }
+      responses:
+        "204": { description: "Ignored signed event, already sent, or SMTP accepted and receipt committed" }
+        "400": { description: Invalid signed payload }
+        "401": { description: "Missing, invalid or expired Svix signature" }
+        "413": { description: Body too large }
+        "415": { description: Unsupported media type or compression }
+        "503": { description: "Configuration, persistence, concurrency or SMTP failure; retry" }
   /variety-templates:
     get:
       operationId: getVarietyTemplates
@@ -354,6 +375,22 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    ClerkEmailEventInput:
+      type: object
+      required: [type, data]
+      properties:
+        type: { type: string }
+        data:
+          type: object
+          additionalProperties: true
+          properties:
+            id: { type: string }
+            object: { type: string }
+            delivered_by_clerk: { type: boolean }
+            to_email_address: { type: string }
+            subject: { type: string }
+            body: { type: string }
+            body_plain: { type: [string, "null"] }
     VarietyPhase:
       type: object
       required: [id, label, bbch, azoto, riferimento]

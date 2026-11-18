@@ -5,6 +5,23 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type ClerkEmailEventInputData = {
+  id?: string;
+  object?: string;
+  delivered_by_clerk?: boolean;
+  to_email_address?: string;
+  subject?: string;
+  body?: string;
+  /** @nullable */
+  body_plain?: string | null;
+  [key: string]: unknown;
+ };
+
+export interface ClerkEmailEventInput {
+  type: string;
+  data: ClerkEmailEventInputData;
+}
+
 export interface VarietyPhase {
   id: string;
   label: string;

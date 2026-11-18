@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:clerk-email": "esbuild src/routes/clerk-email.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/nitrocrop-clerk-email.test.cjs && node --test /tmp/nitrocrop-clerk-email.test.cjs",
+    "smtp:test": "esbuild src/scripts/test-clerk-smtp.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/test-clerk-smtp.mjs && node node_modules/.cache/test-clerk-smtp.mjs",
     "test:connections": "esbuild src/diagnostics/connection-comparison.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/nitrocrop-connection-comparison.test.cjs && node --test /tmp/nitrocrop-connection-comparison.test.cjs",
     "test:varieties": "esbuild src/routes/variety-proposals.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/nitrocrop-variety-tests.cjs && node --test /tmp/nitrocrop-variety-tests.cjs",
     "test:plans": "esbuild src/lib/plan-model.test.ts src/lib/plan-store.test.ts src/lib/usage-report.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/nitrocrop-plan-tests && node --test /tmp/nitrocrop-plan-tests/plan-model.test.js /tmp/nitrocrop-plan-tests/plan-store.test.js /tmp/nitrocrop-plan-tests/usage-report.test.js",
@@ -37,9 +39,11 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.1",
     "http-proxy-middleware": "^4.2.1",
+    "nodemailer": "^10.6.0",
     "pg": "^8.20.0",
     "pino": "^9.14.0",
     "pino-http": "^10.5.0",
+    "svix": "^2.10.0",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -47,6 +51,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "catalog:",
+    "@types/nodemailer": "^8.0.2",
     "esbuild": "0.27.3",
     "esbuild-plugin-pino": "^2.3.3",
     "pino-pretty": "^13.1.3",

@@ -8,6 +8,10 @@ import { logger } from "./lib/logger";
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./middlewares/clerkProxyMiddleware";
 import { requireSameOrigin } from "./middlewares/access";
 import { createMigrationPause } from "./middlewares/migrationPause";
+import { pool as applicationPool } from "@workspace/db";
+import { createClerkEmailRouter } from "./routes/clerk-email";
+import { PostgresEmailReceiptStore } from "./lib/clerk-email/store";
+import { sendClerkEmail } from "./lib/clerk-email/smtp";
 
 const app: Express = express();
 
@@ -30,6 +34,12 @@ app.use(
     },
   }),
 );
+// Dedicated machine-to-machine endpoint. Signature, not user session, authorizes it.
+app.use(createClerkEmailRouter({
+  signingSecret: () => process.env.CLERK_EMAIL_WEBHOOK_SIGNING_SECRET,
+  store: new PostgresEmailReceiptStore(applicationPool),
+  send: sendClerkEmail,
+}));
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({
   credentials: true,

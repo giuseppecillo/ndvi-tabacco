@@ -8,6 +8,29 @@
 import * as zod from 'zod';
 
 
+/**
+ * Svix-signed raw JSON. Verified before parsing. Only email.created with delivered_by_clerk=false is sent.
+ */
+export const ReceiveClerkEmailHeader = zod.object({
+  "svix-id": zod.string(),
+  "svix-timestamp": zod.string(),
+  "svix-signature": zod.string()
+})
+
+export const ReceiveClerkEmailBody = zod.object({
+  "type": zod.string(),
+  "data": zod.object({
+  "id": zod.string().optional(),
+  "object": zod.string().optional(),
+  "delivered_by_clerk": zod.boolean().optional(),
+  "to_email_address": zod.string().optional(),
+  "subject": zod.string().optional(),
+  "body": zod.string().optional(),
+  "body_plain": zod.string().nullish()
+})
+})
+
+
 export const GetVarietyTemplatesQueryParams = zod.object({
   "crop": zod.coerce.string()
 })
