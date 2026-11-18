@@ -6,7 +6,8 @@ Implementato nel backend esistente; non attivato nel dashboard Clerk.
 Dominio, proxy, chiavi, sessioni, ruoli utente e logica di autenticazione restano invariati.
 **Delivered by Clerk deve rimanere attivo durante la preparazione e il collaudo iniziale.**
 Nessuna migrazione SQL viene eseguita da avvio, build, post-merge o pubblicazione.
-Lo script per il registro persistente è preparato, **non applicato**.
+La migrazione del registro persistente è stata **applicata su Supabase Agri Precision**
+con autorizzazione del titolare. Non rieseguirla: il registro esiste già.
 
 ### Evento verificato, non presunto
 
@@ -84,7 +85,7 @@ riabiliterebbe gli invii di webhook vecchi riprodotti dal dashboard.
 
 ## Preparazione necessaria prima dell'attivazione
 
-1. **Autorizzazione SQL separata** per applicare sul database operativo esistente:
+1. **Completato: migrazione SQL autorizzata** sul database operativo Supabase esistente:
    `lib/db/migration-preparation/migrations/clerk-email-receipts.sql`.
    Crea soltanto schema/registro e privilegi circoscritti ad `app_runtime`.
    Non modifica tabelle esistenti, dati utente, privilegi globali o ruoli gestiti.
@@ -167,5 +168,42 @@ nell'ambiente autorizzato dopo configurazione.
   senza richiedere sessione né fingere un invio riuscito.
 - Le sei nuove voci **non risultano presenti come Secrets Production**
   nel controllo di sola esistenza eseguito durante la preparazione.
-- Nessuna email reale inviata, nessuna migrazione SQL applicata, nessuna
-  modifica ai Secrets o pubblicazione effettuata.
+- Nessuna email reale inviata, nessuna modifica ai Secrets o pubblicazione effettuata.
+
+### Migrazione autorizzata e rilascio preparato — 18 novembre 2026
+
+- Applicato il file SQL revisionato, SHA-256
+  `23f841f4d86060a9acadbd0763fc4e1d932526c47a83d5aff15bf68ab617e4ba`.
+- Collegamento limitato al Supabase già approvato, con verifica CA ufficiale,
+  hostname e TLS; identità amministrativa/primario verificata prima delle scritture.
+- Unica transazione di scrittura: creati schema `clerk_mail`, tabella
+  `clerk_mail.deliveries`, tre policy runtime, ACL circoscritte e RLS forzata.
+- Prima del COMMIT: tabella vuota, permessi runtime richiesti presenti, accessi
+  effettivi negati ad `anon`, `authenticated`, `service_role`, `app_readonly`
+  e `app_migrator`; confrontati identici i metadati degli oggetti preesistenti in
+  `public` e `agronomy_catalogue`. Nessuna DML sui dati preesistenti.
+- Runner manuale isolato:
+  `lib/db/migration-preparation/operational/apply-clerk-email.ts`.
+  Non è richiamato da build, avvio, post-merge o Publish; rifiuta destinazioni
+  diverse e uno schema `clerk_mail` già esistente.
+- Rapporto tecnico privo di credenziali:
+  `generated-artifacts/clerk-email-migration.json` (escluso da Git/pubblicazione).
+- TypeScript e build API nuovamente superati; health preview HTTP 200.
+  I 14 test offline dell'implementazione restano validi: nessuna modifica al mailer.
+- Configurazione di pubblicazione esistente verificata: build API senza SQL,
+  avvio API esistente e health `/api/healthz`; nessun cambio di connessioni,
+  variabili o configurazione di pubblicazione.
+- Il deployment attuale risulta pubblico con build riuscita. URL di produzione
+  confermato dal servizio di deployment:
+  `https://nitrocrop.taurusagsolution.com`.
+- Endpoint da configurare per il prossimo rilascio:
+  `https://nitrocrop.taurusagsolution.com/api/webhooks/clerk-email`.
+  Selezionare **`email.created`** nella stessa istanza Clerk **Production**.
+  La pubblicazione del nuovo codice non è stata avviata.
+- Nuovo controllo di sola esistenza: tutti e sei i Secrets Production risultano
+  assenti. Inserirli in Publishing → Adjust settings → Production app secrets.
+  Eventuali valori presenti soltanto nella bozza dell'interfaccia non sono stati
+  verificati. Non chiedere o condividere valori in chat.
+- Nessuna modifica alla dashboard Clerk: **Delivered by Clerk non è stato disattivato**.
+  Per considerare Aruba operativo servono ancora configurazione dei Secrets,
+  pubblicazione manuale e collaudo SMTP verso un destinatario autorizzato.
