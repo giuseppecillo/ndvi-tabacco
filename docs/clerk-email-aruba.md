@@ -51,6 +51,18 @@ dashboard e collaudare una consegna firmata prima di cambiare i template.
   registrati header Svix, credenziali SMTP, destinatario, oggetto, link, codici,
   payload, contenuto email o risposta/errore originale del server SMTP.
   Eventuali log del provider SMTP/Clerk restano gestiti dai rispettivi servizi.
+- Diagnostica dei 503: il codice `CLERK_EMAIL_DELIVERY_RETRY` include
+  `deliveryStage` e `deliveryReason`, scelti da categorie fisse. Per SMTP può
+  includere solo un `smtpStatus` numerico ammesso (ad esempio 535), mai la
+  risposta testuale del server. Esempi: `smtp_config/invalid_configuration`,
+  `smtp_send/authentication_failed`, `receipt_insert/table_missing`,
+  `receipt_sent/insufficient_privilege`, `db_commit/connection_failed`.
+  I codici non riconosciuti diventano `unclassified`; nessuna eccezione
+  originale viene allegata al log. La fase `db_commit` o `receipt_sent` dopo
+  un invio può indicare un esito SMTP già positivo: non ripetere invii manuali
+  senza riconciliare l'esito. Questa diagnostica non cambia risposta HTTP,
+  retry, privilegi o consegna e richiede una pubblicazione manuale per
+  comparire nei nuovi tentativi Production.
 - Nodemailer: TLS implicito obbligatorio, porta **465**, verifica certificato
   e hostname attiva, TLS >=1.2, debug e logger SMTP disabilitati, accesso
   a file/URL remoti disabilitato.

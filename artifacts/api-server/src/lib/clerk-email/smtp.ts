@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { smtpConfig, type ClerkEmailMessage } from "./message";
+import { deliveryFailure, EmailDeliveryFailure } from "./diagnostics";
 
 export function originalMail(message: ClerkEmailMessage, from: string) {
   return {
@@ -16,16 +17,25 @@ export function originalMail(message: ClerkEmailMessage, from: string) {
 }
 
 export async function sendClerkEmail(message: ClerkEmailMessage, env = process.env): Promise<void> {
-  const { from, ...options } = smtpConfig(env);
-  const transport = nodemailer.createTransport(options);
+  let config: ReturnType<typeof smtpConfig>;
   try {
+    config = smtpConfig(env);
+  } catch (error) {
+    throw deliveryFailure("smtp_config", error);
+  }
+  const { from, ...options } = config;
+  let transport: ReturnType<typeof nodemailer.createTransport> | undefined;
+  try {
+    transport = nodemailer.createTransport(options);
     // Address objects avoid recipient-list injection. Message-ID stays stable
     // across Svix retries, though SMTP cannot guarantee deduplication.
     const result = await transport.sendMail(originalMail(message, from));
     if (result.accepted.length !== 1 || result.rejected.length !== 0) {
-      throw new Error("SMTP_NOT_ACCEPTED");
+      throw new EmailDeliveryFailure("smtp_send", "not_accepted");
     }
+  } catch (error) {
+    throw deliveryFailure("smtp_send", error);
   } finally {
-    transport.close();
+    transport?.close();
   }
 }

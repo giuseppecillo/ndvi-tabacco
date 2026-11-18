@@ -2,6 +2,7 @@ import express, { type Router } from "express";
 import { Webhook } from "svix";
 import { parseEmailEvent, messageFingerprint, type ClerkEmailMessage } from "../lib/clerk-email/message";
 import type { EmailReceiptStore } from "../lib/clerk-email/store";
+import { deliveryDiagnostic } from "../lib/clerk-email/diagnostics";
 
 type Dependencies = {
   signingSecret: () => string | undefined;
@@ -24,7 +25,13 @@ export function createClerkEmailRouter(deps: Dependencies): Router {
         res.status(415).end(); return;
       }
       const secret = deps.signingSecret();
-      if (!secret) { res.status(503).end(); return; }
+      if (!secret) {
+        req.log?.warn({
+          code: "CLERK_EMAIL_DELIVERY_RETRY",
+          deliveryStage: "webhook_config", deliveryReason: "signing_secret_missing",
+        }, "Email webhook not acknowledged");
+        res.status(503).end(); return;
+      }
       try {
         // Svix 2.x validates the signature but does not return parsed JSON.
         // Never parse/re-serialize before this call.
@@ -46,9 +53,11 @@ export function createClerkEmailRouter(deps: Dependencies): Router {
       try {
         await deps.store.deliver(message.id, messageFingerprint(message), () => deps.send(message));
         res.status(204).end();
-      } catch {
+      } catch (error) {
         // Never log SMTP/DB exceptions: they can contain the message or credentials.
-        req.log?.warn({ code: "CLERK_EMAIL_DELIVERY_RETRY" }, "Email webhook not acknowledged");
+        req.log?.warn({
+          code: "CLERK_EMAIL_DELIVERY_RETRY", ...deliveryDiagnostic(error),
+        }, "Email webhook not acknowledged");
         res.setHeader("Retry-After", "30");
         res.status(503).end();
       }

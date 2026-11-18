@@ -7,7 +7,8 @@ import { Webhook } from "svix";
 import { createClerkEmailRouter } from "./clerk-email";
 import { PostgresEmailReceiptStore } from "../lib/clerk-email/store";
 import { messageFingerprint, parseEmailEvent, smtpConfig } from "../lib/clerk-email/message";
-import { originalMail } from "../lib/clerk-email/smtp";
+import { originalMail, sendClerkEmail } from "../lib/clerk-email/smtp";
+import { deliveryDiagnostic, deliveryFailure } from "../lib/clerk-email/diagnostics";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -32,6 +33,8 @@ class FakeDatabase {
   releases = 0;
   failUpdate = false;
   failCommit = false;
+  failAt: string | undefined;
+  errorCode = "42501";
   queries: string[] = [];
   pool(): Pick<Pool, "connect"> {
     return { connect: async () => {
@@ -40,6 +43,11 @@ class FakeDatabase {
       return {
         query: async (sql: string, args?: unknown[]) => {
           this.queries.push(sql);
+          if (this.failAt && sql.startsWith(this.failAt)) {
+            throw Object.assign(new Error("PRIVATE database detail"), {
+              code: this.errorCode, detail: "PRIVATE query and data",
+            });
+          }
           if (sql === "BEGIN") before = this.row && { ...this.row };
           if (sql.includes("INSERT INTO")) {
             if (this.locked && !owns) throw new Error("55P03");
@@ -71,8 +79,13 @@ async function withEndpoint(
   send: (message: NonNullable<ReturnType<typeof parseEmailEvent>>) => Promise<void>,
   action: (post: (body?: unknown, headers?: Record<string, string>, raw?: string) => Promise<Response>) => Promise<void>,
   signingSecret: () => string | undefined = () => secret,
+  logs?: unknown[],
 ) {
   const app = express();
+  if (logs) app.use((req, _res, next) => {
+    req.log = { warn: (fields: unknown) => { logs.push(fields); } } as unknown as typeof req.log;
+    next();
+  });
   app.use(createClerkEmailRouter({
     signingSecret, store: new PostgresEmailReceiptStore(db.pool()), send,
   }));
@@ -261,4 +274,98 @@ test("production wiring precedes parsers/auth/origin gates and preserves Clerk p
   assert.ok(source.indexOf("app.use(createClerkEmailRouter(") < source.indexOf("app.use(clerkMiddleware("));
   assert.ok(source.includes("app.use(CLERK_PROXY_PATH, clerkProxyMiddleware())"));
   assert.ok(source.includes("requireSameOrigin"));
+});
+
+test("diagnostics allow only fixed SMTP/PG categories, never exception contents", () => {
+  const error = Object.assign(new Error("PRIVATE password code link body"), {
+    code: "EAUTH", responseCode: 535, response: "PRIVATE SMTP transcript",
+    command: "AUTH PRIVATE", recipient: "PRIVATE",
+  });
+  assert.deepEqual(deliveryDiagnostic(deliveryFailure("smtp_send", error)), {
+    deliveryStage: "smtp_send", deliveryReason: "authentication_failed", smtpStatus: 535,
+  });
+  assert.deepEqual(deliveryDiagnostic(deliveryFailure("receipt_insert", { code: "42501" })), {
+    deliveryStage: "receipt_insert", deliveryReason: "insufficient_privilege",
+  });
+  for (const code of ["PRIVATE", "__proto__", "constructor"]) {
+    assert.deepEqual(deliveryDiagnostic(deliveryFailure("smtp_send", {
+      code, responseCode: "PRIVATE", response: "PRIVATE",
+    })), { deliveryStage: "smtp_send", deliveryReason: "unclassified" });
+  }
+  assert.deepEqual(deliveryDiagnostic(error), {
+    deliveryStage: "unknown", deliveryReason: "unclassified",
+  });
+  assert.ok(!JSON.stringify(deliveryFailure("smtp_send", error)).includes("PRIVATE"));
+});
+
+test("SMTP configuration failure is categorized without disclosing invalid input", async () => {
+  await assert.rejects(sendClerkEmail(parseEmailEvent(fixture)!, {
+    SMTP_HOST: "PRIVATE invalid host", SMTP_PASS: "PRIVATE",
+  }), error => {
+    assert.deepEqual(deliveryDiagnostic(error), {
+      deliveryStage: "smtp_config", deliveryReason: "invalid_configuration",
+    });
+    assert.ok(!String(error).includes("PRIVATE"));
+    return true;
+  });
+});
+
+test("webhook logs safe SMTP reason and preserves retry state and empty HTTP body", async () => {
+  const db = new FakeDatabase(); const logs: unknown[] = [];
+  await withEndpoint(db, async () => {
+    throw Object.assign(new Error("PRIVATE email body and password"), {
+      code: "EAUTH", responseCode: 535, response: "PRIVATE",
+    });
+  }, async post => {
+    const response = await post();
+    assert.equal(response.status, 503); assert.equal(await response.text(), "");
+  }, () => secret, logs);
+  assert.deepEqual(logs, [{
+    code: "CLERK_EMAIL_DELIVERY_RETRY", deliveryStage: "smtp_send",
+    deliveryReason: "authentication_failed", smtpStatus: 535,
+  }]);
+  assert.equal(db.row?.status, "pending"); assert.equal(db.row?.attempts, 1);
+  assert.ok(!JSON.stringify(logs).includes("PRIVATE"));
+  assert.ok(!JSON.stringify(logs).includes(fixture.data.to_email_address));
+});
+
+test("receipt SQL failures identify stage without logging SQL or data", async () => {
+  for (const [sql, stage, code, reason] of [
+    ["INSERT INTO", "receipt_insert", "42P01", "table_missing"],
+    ["SELECT", "receipt_lock", "55P03", "lock_unavailable"],
+    ["UPDATE", "receipt_sent", "42501", "insufficient_privilege"],
+    ["COMMIT", "db_commit", "08006", "connection_failed"],
+  ]) {
+    const db = new FakeDatabase(); const logs: unknown[] = [];
+    db.failAt = sql; db.errorCode = code;
+    await withEndpoint(db, async () => {}, async post => {
+      assert.equal((await post()).status, 503);
+    }, () => secret, logs);
+    assert.deepEqual(logs, [{
+      code: "CLERK_EMAIL_DELIVERY_RETRY", deliveryStage: stage, deliveryReason: reason,
+    }]);
+    assert.equal(db.releases, 1);
+    assert.ok(!JSON.stringify(logs).includes("PRIVATE"));
+  }
+});
+
+test("database connect and failure-record errors are not misreported as SMTP errors", async () => {
+  const pool = { connect: async () => {
+    throw Object.assign(new Error("PRIVATE connection URL"), { code: "28P01" });
+  } } as unknown as Pick<Pool, "connect">;
+  await assert.rejects(new PostgresEmailReceiptStore(pool).deliver("ema_test", "hash", async () => {}), error => {
+    assert.deepEqual(deliveryDiagnostic(error), {
+      deliveryStage: "db_connect", deliveryReason: "authentication_failed",
+    });
+    return true;
+  });
+  const db = new FakeDatabase(); db.failAt = "UPDATE";
+  const logs: unknown[] = [];
+  await withEndpoint(db, async () => { throw new Error("PRIVATE SMTP"); }, async post => {
+    assert.equal((await post()).status, 503);
+  }, () => secret, logs);
+  assert.deepEqual(logs, [{
+    code: "CLERK_EMAIL_DELIVERY_RETRY", deliveryStage: "failure_record",
+    deliveryReason: "insufficient_privilege",
+  }]);
 });
