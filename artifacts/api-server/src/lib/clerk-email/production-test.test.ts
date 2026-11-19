@@ -35,7 +35,7 @@ function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean } = 
         queries.push(sql);
         if (sql.includes("INSERT INTO")) {
           assert.equal(args?.length, 2);
-          assert.equal(args![0], "ema_direct_smtp_aruba_v3");
+          assert.equal(args![0], "ema_direct_smtp_aruba_v4");
           assert.match(String(args![1]), /^[a-f0-9]{64}$/);
           inserted = !claimed;
           // Model a concurrent winner/uncertain commit conservatively: no retry.
@@ -61,11 +61,12 @@ function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean } = 
     get connections() { return connections; }, get releases() { return releases; } };
 }
 
-test("owner-authorized third attempt uses a distinct fixed receipt without resetting earlier attempts", () => {
+test("owner-authorized fourth attempt uses a distinct fixed receipt without resetting earlier attempts", () => {
   assert.equal(SMTP_TEST_CAMPAIGN, "aruba-direct-v1");
-  assert.equal(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v3");
+  assert.equal(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v4");
   assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v1");
   assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v2");
+  assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v3");
 });
 
 test("direct SMTP test is inert by default and blocked outside Production Supabase", async () => {
@@ -231,7 +232,7 @@ test("verify precedes exactly one send; TLS465 and original message are preserve
   assert.deepEqual(order, ["verify", "verified", "send", "close"]);
   assert.deepEqual(result, {
     acceptedCount: 1, rejectedCount: 0,
-    messageId: "<nitrocrop-smtp-aruba-v3@nitrocrop.taurusagsolution.com>",
+    messageId: "<nitrocrop-smtp-aruba-v4@nitrocrop.taurusagsolution.com>",
   });
 });
 

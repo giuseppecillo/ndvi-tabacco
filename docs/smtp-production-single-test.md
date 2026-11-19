@@ -28,17 +28,17 @@ NODE_ENV=production e NITROCROP_DB_BACKEND=supabase.
 
 ## Sequenza e protezione dalle ripetizioni
 
-Il titolare ha richiesto un terzo tentativo dopo i precedenti rifiuti SMTP 535.
-Questo rilascio usa la nuova ricevuta fissa `ema_direct_smtp_aruba_v3`, senza
-cancellare o modificare le ricevute `ema_direct_smtp_aruba_v1` e
-`ema_direct_smtp_aruba_v2`. Il flag di attivazione resta
-`aruba-direct-v1`: se è ancora attivo e la modalità diagnostica è `0`, il terzo
+Il titolare ha richiesto un quarto tentativo dopo i precedenti rifiuti SMTP 535.
+Questo rilascio usa la nuova ricevuta fissa `ema_direct_smtp_aruba_v4`, senza
+cancellare o modificare le ricevute `ema_direct_smtp_aruba_v1`,
+`ema_direct_smtp_aruba_v2` e `ema_direct_smtp_aruba_v3`. Il flag di attivazione resta
+`aruba-direct-v1`: se è ancora attivo e la modalità diagnostica è `0`, il quarto
 tentativo parte al prossimo avvio Production dopo Republish manuale. Un errore
 consuma anche questo tentativo; nessuna rotazione automatica degli identificativi.
 
 1. Valida i cinque parametri SMTP e il destinatario senza stampare valori o
    errori Zod, prima di qualunque collegamento SMTP.
-2. Registra una prenotazione con ID fisso `ema_direct_smtp_aruba_v3` e hash nel
+2. Registra una prenotazione con ID fisso `ema_direct_smtp_aruba_v4` e hash nel
    registro esistente `clerk_mail.deliveries`. Non crea né modifica lo schema.
    Nessun corpo, destinatario, password o oggetto è salvato nel registro.
 3. Esegue COMMIT **prima** di qualunque verifica SMTP o invio. Se il COMMIT fallisce
@@ -103,7 +103,7 @@ autorizzazione del titolare.
 - `SMTP_DIRECT_TEST_VERIFIED`: verifica TLS/certificato/hostname e autenticazione
   completata. Non significa che il messaggio sia già stato inviato.
 - `SMTP_DIRECT_TEST_ACCEPTED`: un destinatario accettato, zero rifiutati;
-  Message-ID locale `<nitrocrop-smtp-aruba-v3@nitrocrop.taurusagsolution.com>`.
+  Message-ID locale `<nitrocrop-smtp-aruba-v4@nitrocrop.taurusagsolution.com>`.
   `inboxDelivery=unconfirmed`: la ricezione in casella la conferma il destinatario.
 - `SMTP_DIRECT_TEST_RECORDED`: esito di accettazione aggiornato nel registro.
 - `SMTP_DIRECT_TEST_FAILED`: fase, motivo chiuso e codice SMTP numerico se
