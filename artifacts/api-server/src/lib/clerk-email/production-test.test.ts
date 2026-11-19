@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Pool, PoolClient } from "pg";
-import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN, SMTP_TEST_RECEIPT } from "./production-test";
+import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN, SMTP_TEST_RECEIPT, SMTP_INVITATION_CAMPAIGN, SMTP_INVITATION_RECEIPT } from "./production-test";
 import { verifyAndSendSmtpTest } from "./smtp";
 import { deliveryDiagnostic, deliveryFailure } from "./diagnostics";
 import { smtpTestConfigurationIssues, smtpTestConfigurationReport } from "./message";
@@ -21,7 +21,7 @@ const message = {
   body_plain: "Synthetic test body",
 };
 
-function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean } = {}) {
+function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean; receipt?: string } = {}) {
   const events: Record<string, unknown>[] = [];
   const queries: string[] = [];
   let claimed = false;
@@ -35,7 +35,7 @@ function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean } = 
         queries.push(sql);
         if (sql.includes("INSERT INTO")) {
           assert.equal(args?.length, 2);
-          assert.equal(args![0], "ema_direct_smtp_aruba_v5");
+          assert.equal(args![0], options.receipt ?? "ema_direct_smtp_aruba_v5");
           assert.match(String(args![1]), /^[a-f0-9]{64}$/);
           inserted = !claimed;
           // Model a concurrent winner/uncertain commit conservatively: no retry.
@@ -68,6 +68,32 @@ test("owner-authorized fifth attempt uses a distinct fixed receipt without reset
   assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v2");
   assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v3");
   assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v4");
+});
+
+test("invitation mailbox test requires a new campaign and dedicated recipient, sends once and never falls back", async () => {
+  const h = harness({ receipt: SMTP_INVITATION_RECEIPT }); let sends = 0;
+  const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_INVITATION_CAMPAIGN,
+    NITROCROP_SMTP_INVITO_TEST_TO: "invitation-recipient@example.test",
+    SMTP_USER_INVITO: "invitation-user@example.test", SMTP_PASS_INVITO: "synthetic-invitation-password",
+    MAIL_FROM_INVITO: "invitation-sender@example.test" };
+  const send = async (mail: typeof message, config: NodeJS.ProcessEnv, verified: () => void) => {
+    sends++; verified();
+    assert.equal(mail.to_email_address, settings.NITROCROP_SMTP_INVITO_TEST_TO);
+    assert.equal(config.SMTP_USER, settings.SMTP_USER_INVITO);
+    assert.equal(config.MAIL_FROM, settings.MAIL_FROM_INVITO);
+    assert.equal(mail.id, SMTP_INVITATION_RECEIPT);
+    return { acceptedCount: 1, rejectedCount: 0, messageId: "synthetic" };
+  };
+  await runProductionSmtpTest({ env: settings, pool: h.pool, log: h.log, send });
+  assert.equal(sends, 0);
+  for (let i = 0; i < 2; i++) await runProductionSmtpTest({ env: settings, pool: h.pool, log: h.log, send, mode: "invitation" });
+  assert.equal(sends, 1);
+  for (const field of ["NITROCROP_SMTP_INVITO_TEST_TO", "SMTP_PASS_INVITO", "MAIL_FROM_INVITO"]) {
+    const blocked = harness({ receipt: SMTP_INVITATION_RECEIPT });
+    await runProductionSmtpTest({ env: { ...settings, [field]: undefined }, pool: blocked.pool,
+      log: blocked.log, mode: "invitation", send: async () => assert.fail("Missing dedicated configuration") });
+    assert.equal(blocked.connections, 0);
+  }
 });
 
 test("direct SMTP test is inert by default and blocked outside Production Supabase", async () => {

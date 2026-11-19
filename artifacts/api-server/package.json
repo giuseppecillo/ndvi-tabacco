@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:accounts": "esbuild src/lib/account-flow.test.ts src/lib/database-routing.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/nitrocrop-account-tests && node --test /tmp/nitrocrop-account-tests/account-flow.test.js /tmp/nitrocrop-account-tests/database-routing.test.js",
     "test:clerk-email": "esbuild src/routes/clerk-email.test.ts src/lib/clerk-email/production-test.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/nitrocrop-clerk-email-tests && node --test /tmp/nitrocrop-clerk-email-tests/routes/clerk-email.test.js /tmp/nitrocrop-clerk-email-tests/lib/clerk-email/production-test.test.js",
     "smtp:test": "esbuild src/scripts/test-clerk-smtp.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/test-clerk-smtp.mjs && node node_modules/.cache/test-clerk-smtp.mjs",
     "test:connections": "esbuild src/diagnostics/connection-comparison.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/nitrocrop-connection-comparison.test.cjs && node --test /tmp/nitrocrop-connection-comparison.test.cjs",

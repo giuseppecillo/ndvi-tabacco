@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { messageFingerprint, smtpConfig, smtpTestConfigurationIssues,
+import { invitationSmtpEnv, messageFingerprint, smtpConfig, smtpTestConfigurationIssues,
   smtpTestConfigurationReport, type ClerkEmailMessage } from "./message";
 import { deliveryDiagnostic, deliveryFailure, type DeliveryStage } from "./diagnostics";
 import { verifyAndSendSmtpTest } from "./smtp";
@@ -10,6 +10,8 @@ import { verifyAndSendSmtpTest } from "./smtp";
 // Once claimed, even an uncertain SMTP outcome must never be retried on restart.
 export const SMTP_TEST_CAMPAIGN = "aruba-direct-v1";
 export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v5";
+export const SMTP_INVITATION_CAMPAIGN = "aruba-invito-v1";
+export const SMTP_INVITATION_RECEIPT = "ema_direct_smtp_invito_v1";
 type TestLogger = {
   info(fields: object, message: string): void;
   error(fields: object, message: string): void;
@@ -20,11 +22,25 @@ type Dependencies = {
   pool: Pick<Pool, "connect">;
   log: TestLogger;
   send?: SendTest;
+  mode?: "invitation";
 };
 
-export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSendSmtpTest }: Dependencies) {
+export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSendSmtpTest, mode }: Dependencies) {
+  const invitation = mode === "invitation";
+  const campaign = invitation ? SMTP_INVITATION_CAMPAIGN : SMTP_TEST_CAMPAIGN;
+  const receipt = invitation ? SMTP_INVITATION_RECEIPT : SMTP_TEST_RECEIPT;
   // Default path performs no DB access, configuration read or SMTP operation.
-  if (env.NITROCROP_SMTP_TEST_ONCE !== SMTP_TEST_CAMPAIGN) return;
+  if (env.NITROCROP_SMTP_TEST_ONCE !== campaign) return;
+  if (invitation) {
+    const baseLog = log;
+    log = {
+      info: (fields, message) => baseLog.info({ ...fields, channel: "invitation" }, message),
+      error: (fields, message) => baseLog.error({ ...fields, channel: "invitation" }, message),
+    };
+  }
+  // Dedicated recipient: never reuse the recipient of an earlier direct test.
+  if (invitation) env = { ...env, ...invitationSmtpEnv(env),
+    NITROCROP_SMTP_TEST_TO: env.NITROCROP_SMTP_INVITO_TEST_TO };
   if (env.NODE_ENV !== "production" || env.NITROCROP_DB_BACKEND !== "supabase") {
     log.error({ code: "SMTP_DIRECT_TEST_BLOCKED", reason: "production_supabase_required" },
       "SMTP test not executed");
@@ -53,7 +69,7 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
     const to = z.string().email().refine(value => !/[\r\n]/.test(value))
       .parse(env.NITROCROP_SMTP_TEST_TO);
     message = {
-      id: SMTP_TEST_RECEIPT, object: "email", delivered_by_clerk: false,
+      id: receipt, object: "email", delivered_by_clerk: false,
       to_email_address: to,
       subject: "Test SMTP Aruba da Nitrocrop",
       body_plain: "Questa email verifica l’invio diretto dal backend Replit tramite Aruba, senza coinvolgere Clerk.",
@@ -79,7 +95,7 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
     const claim = await client.query(
       `INSERT INTO clerk_mail.deliveries(email_id,payload_hash) VALUES($1,$2)
        ON CONFLICT(email_id) DO NOTHING RETURNING email_id`,
-      [SMTP_TEST_RECEIPT, messageFingerprint(message)],
+      [receipt, messageFingerprint(message)],
     );
     stage = "db_commit";
     // Claim MUST be committed BEFORE verify/send. Unknown commit => no send.
@@ -117,7 +133,7 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
     stage = "receipt_sent";
     await client.query(
       `UPDATE clerk_mail.deliveries SET status='sent',attempts=attempts+1,
-       last_attempt_at=now(),sent_at=now() WHERE email_id=$1`, [SMTP_TEST_RECEIPT],
+       last_attempt_at=now(),sent_at=now() WHERE email_id=$1`, [receipt],
     );
     stage = "db_commit";
     await client.query("COMMIT");

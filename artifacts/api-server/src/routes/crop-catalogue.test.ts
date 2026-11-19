@@ -15,12 +15,10 @@ import { operationalCatalogue } from "../lib/catalogue-storage";
 import { catalogueRecords, catalogueVersion } from "../lib/catalogue-manifest";
 import { requireAccount, requirePrivacyAck, requireSubscription } from "../middlewares/access";
 
-test("Supabase catalogue uses the selected runtime connection, never the legacy DATABASE_URL pool", async () => {
+test("catalogue and legacy imports share the selected runtime connection", async () => {
   const originalBackend = process.env.NITROCROP_DB_BACKEND;
   process.env.NITROCROP_DB_BACKEND = "supabase";
-  const legacyQuery = mock.method(pool, "query", () => {
-    throw new Error("Legacy application connection must not read the Supabase catalogue");
-  });
+  assert.strictEqual(pool, runtimePool);
   let attempts = 0;
   const runtimeQuery = mock.method(runtimePool, "query", async (sql: string, parameters: unknown[]) => {
     assert.match(sql, /^SELECT .* FROM agronomy_catalogue\.model_profiles WHERE version=\$1$/);
@@ -33,10 +31,8 @@ test("Supabase catalogue uses the selected runtime connection, never the legacy 
     assert.strictEqual(await operationalCatalogue(), snapshot);
     assert.strictEqual(await operationalCatalogue(), snapshot);
     assert.equal(runtimeQuery.mock.calls.length, 2, "retry after error, reuse verified immutable release after success");
-    assert.equal(legacyQuery.mock.calls.length, 0);
   } finally {
     runtimeQuery.mock.restore();
-    legacyQuery.mock.restore();
     if (originalBackend === undefined) delete process.env.NITROCROP_DB_BACKEND;
     else process.env.NITROCROP_DB_BACKEND = originalBackend;
   }

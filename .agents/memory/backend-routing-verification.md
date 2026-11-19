@@ -14,3 +14,13 @@ import, verificare il percorso effettivo della connessione del modulo interessat
 Non reimportare un catalogo già identico per correggere un errore di instradamento.
 Non spostare in blocco altre letture o scritture senza valutare origine, dati
 successivi alla migrazione e autorizzazione: il cambio può nascondere dati recenti.
+
+Il titolare richiede di unificare la gestione utenti su Supabase e mantenere
+questa unificazione anche per le modifiche future.
+
+**Why:** il titolare ha richiesto esplicitamente di non tornare ad archivi utenti
+separati.
+
+**How to apply:** mantenere coerenti utenti, autorizzazioni e piani nello stesso
+backend operativo; non interpretare questa regola come autorizzazione a usare
+credenziali Production nello sviluppo ordinario o a migrazioni automatiche.

@@ -1,5 +1,3 @@
-import { Pool } from "pg";
-
-const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
-
-export default pool;
+// Compatibility import for existing modules. All application consumers MUST
+// share the pool whose backend, role and TLS are verified at startup.
+export { pool as default } from "@workspace/db";

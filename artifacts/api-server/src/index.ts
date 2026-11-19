@@ -60,4 +60,8 @@ app.listen(port, (err) => {
     logger.error({ code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "unknown",
       deliveryReason: "unclassified" }, "SMTP test stopped");
   });
+  void runProductionSmtpTest({ env: process.env, pool, log: logger, mode: "invitation" }).catch(() => {
+    logger.error({ code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "unknown",
+      deliveryReason: "unclassified" }, "Invitation SMTP test stopped");
+  });
 });

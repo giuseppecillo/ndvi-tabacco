@@ -397,7 +397,10 @@ test("POST rejects forged standard nitrogen plans before any database write, inc
     && item.route.stack.some((handler) => handler.method === "post"));
   assert.ok(layer?.route);
   const save = layer.route.stack[0].handle;
-  const query = mock.method(pool, "query", async () => {
+  const query = mock.method(pool, "query", async (sql: string) => {
+    if (sql.startsWith("SELECT profile FROM agronomy_catalogue.variety_submissions")) {
+      return { rows: [] }; // Unknown name may be an approved custom variety.
+    }
     throw new Error("Invalid plans must never reach PostgreSQL");
   });
   try {
@@ -422,7 +425,8 @@ test("POST rejects forged standard nitrogen plans before any database write, inc
         assert.ok((payload as { error: string }).error);
       }
     }
-    assert.equal(query.mock.callCount(), 0);
+    assert.ok(query.mock.calls.every(call =>
+      String(call.arguments[0]).startsWith("SELECT profile FROM agronomy_catalogue.variety_submissions")));
   } finally {
     query.mock.restore();
   }

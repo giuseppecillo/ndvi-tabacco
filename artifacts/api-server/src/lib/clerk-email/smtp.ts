@@ -65,7 +65,9 @@ export async function verifyAndSendSmtpTest(
   let transport: SmtpTestTransport | undefined;
   let stage: "smtp_verify" | "smtp_send" = "smtp_verify";
   // Local, fixed header: never log a message ID supplied by a remote server.
-  const messageId = "<nitrocrop-smtp-aruba-v5@nitrocrop.taurusagsolution.com>";
+  const messageId = message.id === "ema_direct_smtp_invito_v1"
+    ? "<nitrocrop-smtp-invito-v1@nitrocrop.taurusagsolution.com>"
+    : "<nitrocrop-smtp-aruba-v5@nitrocrop.taurusagsolution.com>";
   try {
     transport = factory(options);
     if (await transport.verify() !== true) {
