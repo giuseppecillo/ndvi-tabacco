@@ -64,4 +64,8 @@ app.listen(port, (err) => {
     logger.error({ code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "unknown",
       deliveryReason: "unclassified" }, "Invitation SMTP test stopped");
   });
+  void runProductionSmtpTest({ env: process.env, pool, log: logger, mode: "password-change" }).catch(() => {
+    logger.error({ code: "SMTP_DIRECT_TEST_FAILED", channel: "password_change",
+      deliveryStage: "unknown", deliveryReason: "unclassified" }, "Password notice SMTP test stopped");
+  });
 });

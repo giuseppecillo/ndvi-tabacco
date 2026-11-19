@@ -12,6 +12,8 @@ export const SMTP_TEST_CAMPAIGN = "aruba-direct-v1";
 export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v5";
 export const SMTP_INVITATION_CAMPAIGN = "aruba-invito-v1";
 export const SMTP_INVITATION_RECEIPT = "ema_direct_smtp_invito_v1";
+export const SMTP_ACCOUNT_NOTICES_CAMPAIGN = "aruba-account-notices-v1";
+export const SMTP_PASSWORD_NOTICE_RECEIPT = "ema_direct_smtp_password_notice_v1";
 type TestLogger = {
   info(fields: object, message: string): void;
   error(fields: object, message: string): void;
@@ -22,25 +24,34 @@ type Dependencies = {
   pool: Pick<Pool, "connect">;
   log: TestLogger;
   send?: SendTest;
-  mode?: "invitation";
+  mode?: "invitation" | "password-change";
 };
 
 export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSendSmtpTest, mode }: Dependencies) {
   const invitation = mode === "invitation";
-  const campaign = invitation ? SMTP_INVITATION_CAMPAIGN : SMTP_TEST_CAMPAIGN;
-  const receipt = invitation ? SMTP_INVITATION_RECEIPT : SMTP_TEST_RECEIPT;
+  const passwordChange = mode === "password-change";
+  const paired = env.NITROCROP_SMTP_TEST_ONCE === SMTP_ACCOUNT_NOTICES_CAMPAIGN && Boolean(mode);
+  // The password notice is available only in the explicitly activated pair.
+  if (passwordChange && !paired) return;
+  const campaign = paired ? SMTP_ACCOUNT_NOTICES_CAMPAIGN
+    : invitation ? SMTP_INVITATION_CAMPAIGN : SMTP_TEST_CAMPAIGN;
+  const receipt = passwordChange ? SMTP_PASSWORD_NOTICE_RECEIPT
+    : invitation ? SMTP_INVITATION_RECEIPT : SMTP_TEST_RECEIPT;
   // Default path performs no DB access, configuration read or SMTP operation.
   if (env.NITROCROP_SMTP_TEST_ONCE !== campaign) return;
-  if (invitation) {
+  if (mode) {
     const baseLog = log;
     log = {
-      info: (fields, message) => baseLog.info({ ...fields, channel: "invitation" }, message),
-      error: (fields, message) => baseLog.error({ ...fields, channel: "invitation" }, message),
+      info: (fields, message) => baseLog.info({ ...fields,
+        channel: invitation ? "invitation" : "password_change" }, message),
+      error: (fields, message) => baseLog.error({ ...fields,
+        channel: invitation ? "invitation" : "password_change" }, message),
     };
   }
   // Dedicated recipient: never reuse the recipient of an earlier direct test.
   if (invitation) env = { ...env, ...invitationSmtpEnv(env),
     NITROCROP_SMTP_TEST_TO: env.NITROCROP_SMTP_INVITO_TEST_TO };
+  if (paired) env = { ...env, NITROCROP_SMTP_TEST_TO: env.NITROCROP_SMTP_ACCOUNT_TEST_TO };
   if (env.NODE_ENV !== "production" || env.NITROCROP_DB_BACKEND !== "supabase") {
     log.error({ code: "SMTP_DIRECT_TEST_BLOCKED", reason: "production_supabase_required" },
       "SMTP test not executed");
@@ -71,8 +82,14 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
     message = {
       id: receipt, object: "email", delivered_by_clerk: false,
       to_email_address: to,
-      subject: "Test SMTP Aruba da Nitrocrop",
-      body_plain: "Questa email verifica l’invio diretto dal backend Replit tramite Aruba, senza coinvolgere Clerk.",
+      subject: paired
+        ? invitation ? "NitroCrop NDVI — TEST invito account" : "NitroCrop NDVI — TEST notifica cambio password"
+        : "Test SMTP Aruba da Nitrocrop",
+      body_plain: paired
+        ? invitation
+          ? "EMAIL DI PROVA. Questa email verifica il canale SMTP dedicato agli inviti account NitroCrop NDVI. Non è un invito reale, non contiene collegamenti di accesso e non è stato creato alcun nuovo account."
+          : "EMAIL DI PROVA. Questa email verifica il canale SMTP delle notifiche di cambio password NitroCrop NDVI. La tua password NON è stata cambiata. Non è richiesta alcuna azione e non sono presenti codici o collegamenti di accesso."
+        : "Questa email verifica l’invio diretto dal backend Replit tramite Aruba, senza coinvolgere Clerk.",
     };
   } catch {
     log.error({ code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "smtp_config",

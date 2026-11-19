@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Pool, PoolClient } from "pg";
-import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN, SMTP_TEST_RECEIPT, SMTP_INVITATION_CAMPAIGN, SMTP_INVITATION_RECEIPT } from "./production-test";
+import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN, SMTP_TEST_RECEIPT, SMTP_INVITATION_CAMPAIGN, SMTP_INVITATION_RECEIPT,
+  SMTP_ACCOUNT_NOTICES_CAMPAIGN, SMTP_PASSWORD_NOTICE_RECEIPT } from "./production-test";
 import { verifyAndSendSmtpTest } from "./smtp";
 import { deliveryDiagnostic, deliveryFailure } from "./diagnostics";
 import { smtpTestConfigurationIssues, smtpTestConfigurationReport } from "./message";
@@ -109,6 +110,50 @@ test("direct SMTP test is inert by default and blocked outside Production Supaba
     } });
     assert.equal(h.connections, 0);
   }
+});
+
+test("paired invitation and password notice send at most once per channel, to one dedicated recipient", async () => {
+  const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_ACCOUNT_NOTICES_CAMPAIGN,
+    NITROCROP_SMTP_ACCOUNT_TEST_TO: "account-test@example.test",
+    SMTP_USER_INVITO: "invite-user", SMTP_PASS_INVITO: "invite-password",
+    MAIL_FROM_INVITO: "invite@example.test" };
+  const plain = harness();
+  await runProductionSmtpTest({ ...plain, env: settings, send: async () => assert.fail("No third email") });
+  assert.equal(plain.connections, 0);
+  for (const mode of ["invitation", "password-change"] as const) {
+    const h = harness({ receipt: mode === "invitation" ? SMTP_INVITATION_RECEIPT : SMTP_PASSWORD_NOTICE_RECEIPT });
+    let sends = 0;
+    const send = async (mail: typeof message, config: NodeJS.ProcessEnv, verified: () => void) => {
+      sends++; verified();
+      assert.equal(mail.to_email_address, settings.NITROCROP_SMTP_ACCOUNT_TEST_TO);
+      assert.equal(config.SMTP_USER, mode === "invitation" ? settings.SMTP_USER_INVITO : env.SMTP_USER);
+      assert.equal(config.SMTP_PASS, mode === "invitation" ? settings.SMTP_PASS_INVITO : env.SMTP_PASS);
+      assert.equal(config.MAIL_FROM, mode === "invitation" ? settings.MAIL_FROM_INVITO : env.MAIL_FROM);
+      assert.match(mail.subject, /TEST/);
+      assert.doesNotMatch(mail.body_plain, /https?:\/\//);
+      if (mode === "password-change") assert.match(mail.body_plain, /password NON è stata cambiata/);
+      else assert.match(mail.body_plain, /Non è un invito reale/);
+      return { acceptedCount: 1, rejectedCount: 0, messageId: "synthetic" };
+    };
+    await runProductionSmtpTest({ ...h, env: settings, mode, send });
+    await runProductionSmtpTest({ ...h, env: settings, mode, send });
+    assert.equal(sends, 1);
+    assert.ok(h.events.every(event => event.channel === (mode === "invitation" ? "invitation" : "password_change")));
+  }
+});
+
+test("paired tests never reuse old recipients or send without the intended channel credentials", async () => {
+  const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_ACCOUNT_NOTICES_CAMPAIGN };
+  for (const mode of ["invitation", "password-change"] as const) {
+    const h = harness();
+    await runProductionSmtpTest({ ...h, env: settings, mode,
+      send: async () => assert.fail("Dedicated recipient and credentials required") });
+    assert.equal(h.connections, 0);
+  }
+  const h = harness();
+  await runProductionSmtpTest({ ...h, env, mode: "password-change",
+    send: async () => assert.fail("Legacy flag cannot activate password notice") });
+  assert.equal(h.connections, 0);
 });
 
 test("invalid SMTP configuration or recipient stops before DB or network", async () => {
