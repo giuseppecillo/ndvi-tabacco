@@ -1,7 +1,7 @@
 // Only fixed categories leave this module. Never retain the original exception:
 // SMTP/PG errors can contain credentials, recipients, SQL or authentication links.
 export type DeliveryStage =
-  | "smtp_config" | "smtp_send" | "db_connect" | "db_begin"
+  | "smtp_config" | "smtp_verify" | "smtp_send" | "db_connect" | "db_begin"
   | "db_settings" | "receipt_insert" | "receipt_lock" | "receipt_match"
   | "failure_record" | "receipt_sent" | "db_commit" | "db_rollback";
 

@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { verifySecuritySchema } from "./lib/security-db";
+import { runProductionSmtpTest } from "./lib/clerk-email/production-test";
 import {
   pool, verifyRuntimeIdentity, verifyProductionRuntimePreflight, runtimePreflightErrorCode,
 } from "@workspace/db";
@@ -53,4 +54,10 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  // Inert unless explicitly enabled in Production by the owner. Uses only the
+  // existing receipt registry; no DDL, public endpoint or automatic retry.
+  void runProductionSmtpTest({ env: process.env, pool, log: logger }).catch(() => {
+    logger.error({ code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "unknown",
+      deliveryReason: "unclassified" }, "SMTP test stopped");
+  });
 });

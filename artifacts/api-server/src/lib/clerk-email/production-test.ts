@@ -1,0 +1,124 @@
+import { z } from "zod";
+import type { Pool } from "pg";
+import { messageFingerprint, smtpConfig, type ClerkEmailMessage } from "./message";
+import { deliveryDiagnostic, deliveryFailure, type DeliveryStage } from "./diagnostics";
+import { verifyAndSendSmtpTest } from "./smtp";
+
+// Fixed campaign, deliberately NOT a random ID or an operator-configurable ID.
+// Once claimed, even an uncertain SMTP outcome must never be retried on restart.
+export const SMTP_TEST_CAMPAIGN = "aruba-direct-v1";
+export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v1";
+type TestLogger = {
+  info(fields: object, message: string): void;
+  error(fields: object, message: string): void;
+};
+type SendTest = typeof verifyAndSendSmtpTest;
+type Dependencies = {
+  env: NodeJS.ProcessEnv;
+  pool: Pick<Pool, "connect">;
+  log: TestLogger;
+  send?: SendTest;
+};
+
+export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSendSmtpTest }: Dependencies) {
+  // Default path performs no DB access, configuration read or SMTP operation.
+  if (env.NITROCROP_SMTP_TEST_ONCE !== SMTP_TEST_CAMPAIGN) return;
+  if (env.NODE_ENV !== "production" || env.NITROCROP_DB_BACKEND !== "supabase") {
+    log.error({ code: "SMTP_DIRECT_TEST_BLOCKED", reason: "production_supabase_required" },
+      "SMTP test not executed");
+    return;
+  }
+
+  let message: ClerkEmailMessage;
+  try {
+    smtpConfig(env); // Only validate; never print Zod errors or input values.
+    const to = z.string().email().refine(value => !/[\r\n]/.test(value))
+      .parse(env.NITROCROP_SMTP_TEST_TO);
+    message = {
+      id: SMTP_TEST_RECEIPT, object: "email", delivered_by_clerk: false,
+      to_email_address: to,
+      subject: "Test SMTP Aruba da Nitrocrop",
+      body_plain: "Questa email verifica l’invio diretto dal backend Replit tramite Aruba, senza coinvolgere Clerk.",
+    };
+  } catch {
+    log.error({ code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "smtp_config",
+      deliveryReason: "invalid_configuration" }, "SMTP test not executed");
+    return;
+  }
+
+  let stage: DeliveryStage = "db_connect";
+  let client: Awaited<ReturnType<Pool["connect"]>> | undefined;
+  let transaction = false;
+  try {
+    client = await pool.connect();
+    stage = "db_begin";
+    await client.query("BEGIN");
+    transaction = true;
+    stage = "db_settings";
+    await client.query("SET LOCAL lock_timeout = '1000ms'");
+    await client.query("SET LOCAL statement_timeout = '2000ms'");
+    stage = "receipt_insert";
+    const claim = await client.query(
+      `INSERT INTO clerk_mail.deliveries(email_id,payload_hash) VALUES($1,$2)
+       ON CONFLICT(email_id) DO NOTHING RETURNING email_id`,
+      [SMTP_TEST_RECEIPT, messageFingerprint(message)],
+    );
+    stage = "db_commit";
+    // Claim MUST be committed BEFORE verify/send. Unknown commit => no send.
+    await client.query("COMMIT");
+    transaction = false;
+    if (claim.rows.length !== 1) {
+      log.info({ code: "SMTP_DIRECT_TEST_SKIPPED", reason: "already_claimed" },
+        "SMTP test already claimed; no automatic retry");
+      return;
+    }
+    client.release();
+    client = undefined;
+
+    log.info({ code: "SMTP_DIRECT_TEST_CLAIMED", configuration: "valid" },
+      "SMTP single attempt durably claimed");
+    // No retry loop, background queue, webhook, Clerk API or user session.
+    stage = "smtp_send";
+    const result = await send(message, env, () => {
+      log.info({ code: "SMTP_DIRECT_TEST_VERIFIED", tls: "passed",
+        certificateVerification: true, hostnameVerification: true,
+        authentication: "passed", port: 465 },
+      "SMTP TLS connection and authentication verified");
+    });
+    log.info({ code: "SMTP_DIRECT_TEST_ACCEPTED", ...result, inboxDelivery: "unconfirmed" },
+      "SMTP server accepted test; recipient must confirm inbox delivery");
+
+    stage = "db_connect";
+    client = await pool.connect();
+    stage = "db_begin";
+    await client.query("BEGIN");
+    transaction = true;
+    stage = "db_settings";
+    await client.query("SET LOCAL lock_timeout = '1000ms'");
+    await client.query("SET LOCAL statement_timeout = '2000ms'");
+    stage = "receipt_sent";
+    await client.query(
+      `UPDATE clerk_mail.deliveries SET status='sent',attempts=attempts+1,
+       last_attempt_at=now(),sent_at=now() WHERE email_id=$1`, [SMTP_TEST_RECEIPT],
+    );
+    stage = "db_commit";
+    await client.query("COMMIT");
+    transaction = false;
+    log.info({ code: "SMTP_DIRECT_TEST_RECORDED" }, "SMTP test acceptance recorded");
+  } catch (error) {
+    log.error({ code: "SMTP_DIRECT_TEST_FAILED", ...deliveryDiagnostic(deliveryFailure(stage, error)) },
+      "SMTP test stopped; no automatic retry");
+  } finally {
+    if (client) {
+      try {
+        if (transaction) await client.query("ROLLBACK");
+      } catch (error) {
+        log.error({ code: "SMTP_DIRECT_TEST_FAILED",
+          ...deliveryDiagnostic(deliveryFailure("db_rollback", error)) },
+        "SMTP test rollback failed; no automatic retry");
+      } finally {
+        client.release();
+      }
+    }
+  }
+}
