@@ -171,14 +171,21 @@ test("invitation SMTP uses only dedicated credentials and sender, with TLS verif
     SMTP_USER: "ordinary@example.test", SMTP_PASS: "ordinary-password",
     MAIL_FROM: "ordinary@example.test",
     SMTP_USER_INVITO: "invites@example.test", SMTP_PASS_INVITO: "invitation-password",
+    MAIL_FROM_INVITO: "invitation-sender@example.test",
   };
   const config = smtpConfig(invitationSmtpEnv(env));
   assert.deepEqual(config.auth, { user: env.SMTP_USER_INVITO, pass: env.SMTP_PASS_INVITO });
-  assert.equal(config.from, env.SMTP_USER_INVITO);
+  assert.equal(config.from, env.MAIL_FROM_INVITO);
+  const mail = originalMail(parseEmailEvent(fixture)!, config.from);
+  assert.equal(mail.from.address, env.MAIL_FROM_INVITO);
+  assert.equal(mail.envelope.from, env.MAIL_FROM_INVITO);
   assert.equal(config.port, 465); assert.equal(config.tls.rejectUnauthorized, true);
   assert.equal(config.tls.servername, env.SMTP_HOST);
   assert.throws(() => smtpConfig(invitationSmtpEnv({ ...env, SMTP_USER_INVITO: undefined })));
   assert.throws(() => smtpConfig(invitationSmtpEnv({ ...env, SMTP_PASS_INVITO: undefined })));
+  for (const from of [undefined, "", "invalid", "sender@example.test\r\nBcc: other@example.test"]) {
+    assert.throws(() => smtpConfig(invitationSmtpEnv({ ...env, MAIL_FROM_INVITO: from })));
+  }
   assert.throws(() => isInvitationEmail(parseEmailEvent(fixture)!));
   assert.equal(isInvitationEmail(parseEmailEvent({ ...fixture, data: { ...fixture.data, slug: "reset_password_code" } })!), false);
 });

@@ -44,6 +44,8 @@ autenticazione e richiedere una nuova decisione prima di ripetere un test incert
 
 Il titolare richiede una casella distinta per gli inviti, con credenziali
 `SMTP_USER_INVITO` e `SMTP_PASS_INVITO`, separata dalle email di autenticazione.
+Il mittente degli inviti deve essere configurabile separatamente con
+`MAIL_FROM_INVITO`, non imposto uguale al nome utente SMTP.
 
 **Why:** gli inviti devono essere inviati da un'altra casella di posta, come
 richiesto esplicitamente dal titolare.

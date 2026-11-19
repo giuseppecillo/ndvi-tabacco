@@ -31,7 +31,7 @@ export function invitationSmtpEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     SMTP_PORT: env.SMTP_PORT,
     SMTP_USER: env.SMTP_USER_INVITO,
     SMTP_PASS: env.SMTP_PASS_INVITO,
-    MAIL_FROM: env.SMTP_USER_INVITO,
+    MAIL_FROM: env.MAIL_FROM_INVITO,
   };
 }
 

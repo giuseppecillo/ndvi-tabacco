@@ -9,14 +9,17 @@ In Publishing → Adjust settings → Production app secrets aggiungere:
 
 - `SMTP_USER_INVITO`: indirizzo completo della casella Aruba dedicata agli inviti.
 - `SMTP_PASS_INVITO`: password di quella casella.
+- `MAIL_FROM_INVITO`: indirizzo mittente degli inviti, autorizzato dal server
+  Aruba per la casella utilizzata; può essere diverso da `SMTP_USER_INVITO`.
 - `CLERK_INVITO_WEBHOOK_SIGNING_SECRET`: signing secret del **nuovo** endpoint
   Clerk/Svix. Non riutilizzare il signing secret dell'endpoint precedente.
 
 Non copiare questi valori in chat, file o ambiente di sviluppo.
 Host e porta restano `SMTP_HOST` e `SMTP_PORT`, con TLS implicito su 465,
-certificato e hostname verificati. Il mittente è `SMTP_USER_INVITO`;
+certificato e hostname verificati. Il mittente è `MAIL_FROM_INVITO`;
 non viene usato `MAIL_FROM` della casella ordinaria.
-Nessun fallback alle credenziali della casella ordinaria.
+Nessun fallback alle credenziali della casella ordinaria o al nome utente SMTP.
+Se il mittente dedicato manca o non è un indirizzo valido, l'invio si interrompe.
 
 ## Registrazione e attivazione
 
