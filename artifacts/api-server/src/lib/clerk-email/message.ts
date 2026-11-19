@@ -46,7 +46,35 @@ type ConfigurationField = keyof z.infer<typeof smtpTestSettings>;
 type ConfigurationIssue = {
   field: ConfigurationField;
   reason: "missing" | "empty" | "invalid_format" | "invalid_value";
+  detail: "required_field" | "nonempty_required" | "surrounding_whitespace"
+    | "line_break_not_allowed" | "quotes_not_allowed" | "hostname_only_no_protocol"
+    | "hostname_only_no_port" | "hostname_only_no_path" | "hostname_characters"
+    | "port_must_be_465" | "email_only_no_display_name" | "single_email_required"
+    | "email_format" | "invalid_format";
 };
+
+function configurationDetail(
+  field: ConfigurationField, value: string | undefined,
+): ConfigurationIssue["detail"] {
+  if (value === undefined) return "required_field";
+  if (value === "") return "nonempty_required";
+  // Never inspect password/user structure. Nonempty credentials are opaque;
+  // local validation cannot establish whether Aruba will accept them.
+  if (field === "SMTP_PASS" || field === "SMTP_USER") return "invalid_format";
+  if (/[\r\n]/.test(value)) return "line_break_not_allowed";
+  if (value !== value.trim()) return "surrounding_whitespace";
+  if (/^["']|["']$/.test(value)) return "quotes_not_allowed";
+  if (field === "SMTP_PORT") return "port_must_be_465";
+  if (field === "SMTP_HOST") {
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value)) return "hostname_only_no_protocol";
+    if (value.includes(":")) return "hostname_only_no_port";
+    if (/[/?#]/.test(value)) return "hostname_only_no_path";
+    return "hostname_characters";
+  }
+  if (/[<>]/.test(value)) return "email_only_no_display_name";
+  if (/[,;]/.test(value)) return "single_email_required";
+  return "email_format";
+}
 
 // Project only known field names and fixed categories. Never return Zod issues,
 // messages, inputs, lengths or exception objects, which may contain Secrets.
@@ -59,7 +87,18 @@ export function smtpTestConfigurationIssues(env: NodeJS.ProcessEnv): Configurati
     const reason = env[field] === undefined ? "missing"
       : env[field] === "" ? "empty"
       : field === "SMTP_PORT" ? "invalid_value" : "invalid_format";
-    return [{ field, reason }];
+    return [{ field, reason, detail: configurationDetail(field, env[field]) }];
+  });
+}
+
+export function smtpTestConfigurationReport(env: NodeJS.ProcessEnv) {
+  const issues = smtpTestConfigurationIssues(env);
+  return (Object.keys(smtpTestSettings.shape) as ConfigurationField[]).map(field => {
+    const issue = issues.find(item => item.field === field);
+    return issue
+      ? { ...issue, status: "invalid" as const }
+      : { field, status: field === "SMTP_USER" || field === "SMTP_PASS"
+        ? "present_not_authenticated" as const : "format_valid" as const };
   });
 }
 

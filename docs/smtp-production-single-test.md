@@ -76,6 +76,18 @@ Una configurazione non valida produce `SMTP_DIRECT_TEST_FAILED` con
 Zod o dettaglio dell'eccezione viene registrato. Tutti i campi vengono verificati
 insieme, incluso il destinatario. Non vengono normalizzati o corretti Secrets.
 
+La diagnostica dettagliata aggiunge `configurationChecks` per tutti e sei i
+campi, con `format_valid`, `invalid` oppure `present_not_authenticated` per
+utente/password presenti: la sola presenza non prova l'autenticazione.
+Ogni errore include un `detail` fisso: campo obbligatorio, valore vuoto, spazi ai
+margini, a capo, virgolette esterne, hostname con protocollo/porta/percorso,
+caratteri hostname non ammessi, porta diversa da 465, email con nome visualizzato,
+destinatari multipli o formato email non valido. Nessuna lunghezza, impronta,
+porzione o caratteristica interna della password viene registrata; credenziali
+non vuote restano opache e vengono validate soltanto dal server SMTP nel test
+successivamente autorizzato. Il report riguarda il processo che lo ha emesso,
+non prova come siano salvati i Secrets nell'interfaccia.
+
 Non disattivare la modalità diagnostica per eseguire un invio senza una successiva
 autorizzazione del titolare.
 

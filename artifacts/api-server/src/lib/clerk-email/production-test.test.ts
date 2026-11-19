@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from "pg";
 import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN } from "./production-test";
 import { verifyAndSendSmtpTest } from "./smtp";
 import { deliveryDiagnostic, deliveryFailure } from "./diagnostics";
-import { smtpTestConfigurationIssues } from "./message";
+import { smtpTestConfigurationIssues, smtpTestConfigurationReport } from "./message";
 
 // Synthetic only. No process.env, real SMTP connection, logger or DB imports.
 const env: NodeJS.ProcessEnv = {
@@ -88,6 +88,7 @@ test("invalid SMTP configuration or recipient stops before DB or network", async
       code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "smtp_config",
       deliveryReason: "invalid_configuration",
       configurationIssues: smtpTestConfigurationIssues(settings),
+      configurationChecks: smtpTestConfigurationReport(settings),
     }]);
   }
 });
@@ -102,12 +103,12 @@ test("configuration diagnostics identify each field without exposing values or Z
     NITROCROP_SMTP_TEST_TO: "PRIVATE-recipient",
   };
   const expected = [
-    { field: "SMTP_HOST", reason: "invalid_format" },
-    { field: "SMTP_PORT", reason: "invalid_value" },
-    { field: "SMTP_USER", reason: "empty" },
-    { field: "SMTP_PASS", reason: "missing" },
-    { field: "MAIL_FROM", reason: "invalid_format" },
-    { field: "NITROCROP_SMTP_TEST_TO", reason: "invalid_format" },
+    { field: "SMTP_HOST", reason: "invalid_format", detail: "hostname_only_no_protocol" },
+    { field: "SMTP_PORT", reason: "invalid_value", detail: "port_must_be_465" },
+    { field: "SMTP_USER", reason: "empty", detail: "nonempty_required" },
+    { field: "SMTP_PASS", reason: "missing", detail: "required_field" },
+    { field: "MAIL_FROM", reason: "invalid_format", detail: "email_only_no_display_name" },
+    { field: "NITROCROP_SMTP_TEST_TO", reason: "invalid_format", detail: "email_format" },
   ];
   for (const issue of expected) {
     const field = issue.field as keyof typeof invalidValues;
@@ -132,9 +133,9 @@ test("missing and empty fields are distinct and multiple failures are reported t
   for (const field of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS",
     "MAIL_FROM", "NITROCROP_SMTP_TEST_TO"]) {
     assert.deepEqual(smtpTestConfigurationIssues({ ...env, [field]: undefined }),
-      [{ field, reason: "missing" }]);
+      [{ field, reason: "missing", detail: "required_field" }]);
     assert.deepEqual(smtpTestConfigurationIssues({ ...env, [field]: "" }),
-      [{ field, reason: "empty" }]);
+      [{ field, reason: "empty", detail: "nonempty_required" }]);
   }
   const issues = smtpTestConfigurationIssues({
     ...env, SMTP_PORT: " 465 ", MAIL_FROM: "sender@example.test\n",
@@ -148,9 +149,50 @@ test("diagnostic-only mode never claims or sends, even with valid configuration"
     ...h, env: { ...env, NITROCROP_SMTP_TEST_DIAGNOSTIC_ONLY: "1" },
     send: async () => assert.fail("Diagnostic-only mode must never send"),
   });
-  assert.deepEqual(h.events, [{ code: "SMTP_DIRECT_TEST_CONFIG_VALID", diagnosticOnly: true }]);
+  assert.deepEqual(h.events, [{ code: "SMTP_DIRECT_TEST_CONFIG_VALID", diagnosticOnly: true,
+    configurationChecks: smtpTestConfigurationReport(env) }]);
   assert.equal(h.connections, 0);
   assert.deepEqual(h.queries, []);
+});
+
+test("detailed diagnostics classify formatting without exposing or correcting inputs", () => {
+  const cases = [
+    ["SMTP_HOST", "smtps://private.example.test", "hostname_only_no_protocol"],
+    ["SMTP_HOST", "private.example.test:465", "hostname_only_no_port"],
+    ["SMTP_HOST", "private.example.test/path", "hostname_only_no_path"],
+    ["SMTP_HOST", "private_host", "hostname_characters"],
+    ["SMTP_HOST", " private.example.test ", "surrounding_whitespace"],
+    ["SMTP_PORT", "\"465\"", "quotes_not_allowed"],
+    ["SMTP_PORT", " 465 ", "surrounding_whitespace"],
+    ["SMTP_PORT", "587", "port_must_be_465"],
+    ["MAIL_FROM", "Private Name <private@example.test>", "email_only_no_display_name"],
+    ["NITROCROP_SMTP_TEST_TO", "a@example.test,b@example.test", "single_email_required"],
+    ["MAIL_FROM", "private@example.test\r\n", "line_break_not_allowed"],
+    ["MAIL_FROM", "'private@example.test'", "quotes_not_allowed"],
+  ];
+  for (const [field, value, detail] of cases) {
+    const settings = { ...env, [field!]: value };
+    const report = smtpTestConfigurationReport(settings);
+    assert.equal(report.find(check => check.field === field)?.status, "invalid");
+    assert.equal(smtpTestConfigurationIssues(settings)[0]?.detail, detail);
+    assert.ok(!JSON.stringify(report).includes(value!));
+    assert.equal(settings[field!], value, "Never normalize configuration silently");
+  }
+});
+
+test("configuration report never claims credentials are authenticated or inspects password format", () => {
+  const report = smtpTestConfigurationReport({
+    ...env, SMTP_PASS: " 'PRIVATE password with spaces'\n",
+    UNRELATED_SECRET: "PRIVATE unrelated secret",
+  });
+  assert.equal(report.length, 6);
+  for (const field of ["SMTP_USER", "SMTP_PASS"]) {
+    assert.deepEqual(report.find(check => check.field === field),
+      { field, status: "present_not_authenticated" });
+  }
+  assert.ok(!JSON.stringify(report).includes("PRIVATE"));
+  assert.ok(report.filter(check => !["SMTP_USER", "SMTP_PASS"].includes(check.field))
+    .every(check => check.status === "format_valid"));
 });
 
 test("verify precedes exactly one send; TLS465 and original message are preserved", async () => {
