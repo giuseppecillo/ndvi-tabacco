@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { messageFingerprint, smtpConfig, type ClerkEmailMessage } from "./message";
+import { messageFingerprint, smtpConfig, smtpTestConfigurationIssues, type ClerkEmailMessage } from "./message";
 import { deliveryDiagnostic, deliveryFailure, type DeliveryStage } from "./diagnostics";
 import { verifyAndSendSmtpTest } from "./smtp";
 
@@ -26,6 +26,20 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
   if (env.NODE_ENV !== "production" || env.NITROCROP_DB_BACKEND !== "supabase") {
     log.error({ code: "SMTP_DIRECT_TEST_BLOCKED", reason: "production_supabase_required" },
       "SMTP test not executed");
+    return;
+  }
+
+  const configurationIssues = smtpTestConfigurationIssues(env);
+  if (configurationIssues.length > 0) {
+    log.error({ code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "smtp_config",
+      deliveryReason: "invalid_configuration", configurationIssues }, "SMTP test not executed");
+    return;
+  }
+  // Operator can publish diagnostics without allowing a connection or a send,
+  // even when all fields are valid. This does not consume the durable attempt.
+  if (env.NITROCROP_SMTP_TEST_DIAGNOSTIC_ONLY === "1") {
+    log.info({ code: "SMTP_DIRECT_TEST_CONFIG_VALID", diagnosticOnly: true },
+      "SMTP configuration valid; no DB or SMTP connection attempted");
     return;
   }
 

@@ -32,14 +32,39 @@ export function messageFingerprint(message: ClerkEmailMessage): string {
   ])).digest("hex");
 }
 
+const smtpSettings = z.object({
+  SMTP_HOST: z.string().min(1).regex(/^[A-Za-z0-9.-]+$/),
+  SMTP_PORT: z.literal("465"),
+  SMTP_USER: z.string().min(1),
+  SMTP_PASS: z.string().min(1),
+  MAIL_FROM: address,
+});
+const smtpTestSettings = smtpSettings.extend({
+  NITROCROP_SMTP_TEST_TO: z.string().email().refine(value => !/[\r\n]/.test(value)),
+});
+type ConfigurationField = keyof z.infer<typeof smtpTestSettings>;
+type ConfigurationIssue = {
+  field: ConfigurationField;
+  reason: "missing" | "empty" | "invalid_format" | "invalid_value";
+};
+
+// Project only known field names and fixed categories. Never return Zod issues,
+// messages, inputs, lengths or exception objects, which may contain Secrets.
+export function smtpTestConfigurationIssues(env: NodeJS.ProcessEnv): ConfigurationIssue[] {
+  const result = smtpTestSettings.safeParse(env);
+  if (result.success) return [];
+  const fields = Object.keys(smtpTestSettings.shape) as ConfigurationField[];
+  return fields.flatMap(field => {
+    if (!result.error.issues.some(issue => issue.path[0] === field)) return [];
+    const reason = env[field] === undefined ? "missing"
+      : env[field] === "" ? "empty"
+      : field === "SMTP_PORT" ? "invalid_value" : "invalid_format";
+    return [{ field, reason }];
+  });
+}
+
 export function smtpConfig(env: NodeJS.ProcessEnv) {
-  const config = z.object({
-    SMTP_HOST: z.string().min(1).regex(/^[A-Za-z0-9.-]+$/),
-    SMTP_PORT: z.literal("465"),
-    SMTP_USER: z.string().min(1),
-    SMTP_PASS: z.string().min(1),
-    MAIL_FROM: address,
-  }).parse(env);
+  const config = smtpSettings.parse(env);
   return {
     host: config.SMTP_HOST,
     port: 465,

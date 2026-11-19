@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from "pg";
 import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN } from "./production-test";
 import { verifyAndSendSmtpTest } from "./smtp";
 import { deliveryDiagnostic, deliveryFailure } from "./diagnostics";
+import { smtpTestConfigurationIssues } from "./message";
 
 // Synthetic only. No process.env, real SMTP connection, logger or DB imports.
 const env: NodeJS.ProcessEnv = {
@@ -86,8 +87,70 @@ test("invalid SMTP configuration or recipient stops before DB or network", async
     assert.deepEqual(h.events, [{
       code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "smtp_config",
       deliveryReason: "invalid_configuration",
+      configurationIssues: smtpTestConfigurationIssues(settings),
     }]);
   }
+});
+
+test("configuration diagnostics identify each field without exposing values or Zod errors", async () => {
+  const invalidValues = {
+    SMTP_HOST: "https://PRIVATE-host.example.test:465",
+    SMTP_PORT: "PRIVATE-port",
+    SMTP_USER: "",
+    SMTP_PASS: undefined,
+    MAIL_FROM: "PRIVATE Sender <sender@example.test>",
+    NITROCROP_SMTP_TEST_TO: "PRIVATE-recipient",
+  };
+  const expected = [
+    { field: "SMTP_HOST", reason: "invalid_format" },
+    { field: "SMTP_PORT", reason: "invalid_value" },
+    { field: "SMTP_USER", reason: "empty" },
+    { field: "SMTP_PASS", reason: "missing" },
+    { field: "MAIL_FROM", reason: "invalid_format" },
+    { field: "NITROCROP_SMTP_TEST_TO", reason: "invalid_format" },
+  ];
+  for (const issue of expected) {
+    const field = issue.field as keyof typeof invalidValues;
+    const h = harness();
+    await runProductionSmtpTest({
+      ...h, env: { ...env, [field]: invalidValues[field] },
+      send: async () => assert.fail("Invalid config must never send"),
+    });
+    assert.deepEqual(h.events[0]?.configurationIssues, [issue]);
+    assert.equal(h.connections, 0);
+    assert.ok(!JSON.stringify(h.events).includes("PRIVATE"));
+    for (const privateValue of [env.SMTP_PASS, env.SMTP_USER, env.MAIL_FROM,
+      env.SMTP_HOST, env.NITROCROP_SMTP_TEST_TO]) {
+      assert.ok(!JSON.stringify(h.events).includes(privateValue!));
+    }
+  }
+  assert.deepEqual(smtpTestConfigurationIssues({ ...env, ...invalidValues }), expected);
+  assert.deepEqual(smtpTestConfigurationIssues(env), []);
+});
+
+test("missing and empty fields are distinct and multiple failures are reported together", () => {
+  for (const field of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS",
+    "MAIL_FROM", "NITROCROP_SMTP_TEST_TO"]) {
+    assert.deepEqual(smtpTestConfigurationIssues({ ...env, [field]: undefined }),
+      [{ field, reason: "missing" }]);
+    assert.deepEqual(smtpTestConfigurationIssues({ ...env, [field]: "" }),
+      [{ field, reason: "empty" }]);
+  }
+  const issues = smtpTestConfigurationIssues({
+    ...env, SMTP_PORT: " 465 ", MAIL_FROM: "sender@example.test\n",
+  });
+  assert.deepEqual(issues.map(issue => issue.field), ["SMTP_PORT", "MAIL_FROM"]);
+});
+
+test("diagnostic-only mode never claims or sends, even with valid configuration", async () => {
+  const h = harness();
+  await runProductionSmtpTest({
+    ...h, env: { ...env, NITROCROP_SMTP_TEST_DIAGNOSTIC_ONLY: "1" },
+    send: async () => assert.fail("Diagnostic-only mode must never send"),
+  });
+  assert.deepEqual(h.events, [{ code: "SMTP_DIRECT_TEST_CONFIG_VALID", diagnosticOnly: true }]);
+  assert.equal(h.connections, 0);
+  assert.deepEqual(h.queries, []);
 });
 
 test("verify precedes exactly one send; TLS465 and original message are preserved", async () => {

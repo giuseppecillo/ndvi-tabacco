@@ -61,6 +61,24 @@ Questo comportamento è separato dai normali retry del webhook Clerk.
 
 ## Risultati nei log Production
 
+### Diagnostica della configurazione senza invio
+
+Prima di un rilascio destinato soltanto alla diagnosi, il titolare imposta
+`NITROCROP_SMTP_TEST_DIAGNOSTIC_ONLY=1` nei Production app secrets, mantenendo
+`NITROCROP_SMTP_TEST_ONCE=aruba-direct-v1`. In questa modalità il test non apre
+connessioni DB/SMTP, non prenota il tentativo e non invia messaggi, neppure se la
+configurazione è valida. Non verifica le credenziali presso Aruba.
+
+Una configurazione valida produce `SMTP_DIRECT_TEST_CONFIG_VALID`.
+Una configurazione non valida produce `SMTP_DIRECT_TEST_FAILED` con
+`configurationIssues`: elenco dei soli nomi dei campi noti e motivi fissi
+`missing`, `empty`, `invalid_format`, `invalid_value`. Nessun valore, messaggio
+Zod o dettaglio dell'eccezione viene registrato. Tutti i campi vengono verificati
+insieme, incluso il destinatario. Non vengono normalizzati o corretti Secrets.
+
+Non disattivare la modalità diagnostica per eseguire un invio senza una successiva
+autorizzazione del titolare.
+
 - `SMTP_DIRECT_TEST_CLAIMED`: configurazione validata e prenotazione persistita.
 - `SMTP_DIRECT_TEST_VERIFIED`: verifica TLS/certificato/hostname e autenticazione
   completata. Non significa che il messaggio sia già stato inviato.
