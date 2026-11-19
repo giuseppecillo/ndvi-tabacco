@@ -5,11 +5,11 @@ import { messageFingerprint, smtpConfig, smtpTestConfigurationIssues,
 import { deliveryDiagnostic, deliveryFailure, type DeliveryStage } from "./diagnostics";
 import { verifyAndSendSmtpTest } from "./smtp";
 
-// Stable activation flag; the fourth attempt was explicitly requested by the owner.
+// Stable activation flag; the fifth attempt was explicitly requested by the owner.
 // Never rotate this receipt automatically or reset an earlier receipt.
 // Once claimed, even an uncertain SMTP outcome must never be retried on restart.
 export const SMTP_TEST_CAMPAIGN = "aruba-direct-v1";
-export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v4";
+export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v5";
 type TestLogger = {
   info(fields: object, message: string): void;
   error(fields: object, message: string): void;
