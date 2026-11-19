@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { messageFingerprint, smtpConfig, type ClerkEmailMessage } from "./message";
 import { deliveryDiagnostic, deliveryFailure, type DeliveryStage } from "./diagnostics";
 import { verifyAndSendSmtpTest } from "./smtp";
@@ -47,7 +47,7 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
   }
 
   let stage: DeliveryStage = "db_connect";
-  let client: Awaited<ReturnType<Pool["connect"]>> | undefined;
+  let client: PoolClient | undefined;
   let transaction = false;
   try {
     client = await pool.connect();

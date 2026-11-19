@@ -33,6 +33,7 @@ export class EmailDeliveryFailure extends Error {
     readonly stage: DeliveryStage,
     readonly reason: string,
     readonly smtpStatus?: number,
+    readonly recipientCounts?: { acceptedCount: number; rejectedCount: number },
   ) {
     super("EMAIL_DELIVERY_FAILED");
     this.name = "EmailDeliveryFailure";
@@ -64,5 +65,6 @@ export function deliveryDiagnostic(error: unknown) {
     deliveryStage: error.stage,
     deliveryReason: error.reason,
     ...(error.smtpStatus === undefined ? {} : { smtpStatus: error.smtpStatus }),
+    ...(error.recipientCounts ?? {}),
   };
 }

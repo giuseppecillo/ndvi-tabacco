@@ -31,3 +31,13 @@ accettazione e prima della ricevuta persistente può produrre duplicati al retry
 
 **How to apply:** non promettere “exactly once”, non confermare webhook prima
 dell'accettazione SMTP e del COMMIT, e mantenere supervisione dei retry falliti.
+
+Nei test SMTP diretti monouso, privilegiare l'assenza di invii ripetuti rispetto
+alla garanzia che il messaggio parta: una prenotazione durevole deve precedere
+qualsiasi tentativo e non essere riutilizzata dopo un errore o un crash.
+
+**Why:** il titolare ha richiesto una sola email di prova, senza tentativi
+automatici ripetuti; la normale politica di retry dei webhook non è adatta.
+
+**How to apply:** tenere distinta la semantica del test da quella dei messaggi di
+autenticazione e richiedere una nuova decisione prima di ripetere un test incerto.

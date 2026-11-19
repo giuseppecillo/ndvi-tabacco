@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:clerk-email": "esbuild src/routes/clerk-email.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/nitrocrop-clerk-email.test.cjs && node --test /tmp/nitrocrop-clerk-email.test.cjs",
+    "test:clerk-email": "esbuild src/routes/clerk-email.test.ts src/lib/clerk-email/production-test.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/nitrocrop-clerk-email-tests && node --test /tmp/nitrocrop-clerk-email-tests/routes/clerk-email.test.js /tmp/nitrocrop-clerk-email-tests/lib/clerk-email/production-test.test.js",
     "smtp:test": "esbuild src/scripts/test-clerk-smtp.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/test-clerk-smtp.mjs && node node_modules/.cache/test-clerk-smtp.mjs",
     "test:connections": "esbuild src/diagnostics/connection-comparison.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/nitrocrop-connection-comparison.test.cjs && node --test /tmp/nitrocrop-connection-comparison.test.cjs",
     "test:varieties": "esbuild src/routes/variety-proposals.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/nitrocrop-variety-tests.cjs && node --test /tmp/nitrocrop-variety-tests.cjs",

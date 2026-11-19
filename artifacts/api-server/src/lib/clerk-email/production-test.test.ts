@@ -1,0 +1,276 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Pool, PoolClient } from "pg";
+import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN } from "./production-test";
+import { verifyAndSendSmtpTest } from "./smtp";
+import { deliveryDiagnostic, deliveryFailure } from "./diagnostics";
+
+// Synthetic only. No process.env, real SMTP connection, logger or DB imports.
+const env: NodeJS.ProcessEnv = {
+  NODE_ENV: "production", NITROCROP_DB_BACKEND: "supabase",
+  NITROCROP_SMTP_TEST_ONCE: SMTP_TEST_CAMPAIGN,
+  NITROCROP_SMTP_TEST_TO: "recipient@example.test",
+  SMTP_HOST: "smtp.example.test", SMTP_PORT: "465",
+  SMTP_USER: "private-synthetic-user", SMTP_PASS: "private-synthetic-password",
+  MAIL_FROM: "sender@example.test",
+};
+const message = {
+  id: "ema_synthetic_direct", object: "email" as const, delivered_by_clerk: false as const,
+  to_email_address: "recipient@example.test", subject: "Synthetic test",
+  body_plain: "Synthetic test body",
+};
+
+function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean } = {}) {
+  const events: Record<string, unknown>[] = [];
+  const queries: string[] = [];
+  let claimed = false;
+  let connections = 0;
+  let releases = 0;
+  const pool = { connect: async () => {
+    connections++;
+    let inserted = false;
+    return {
+      query: async (sql: string, args?: unknown[]) => {
+        queries.push(sql);
+        if (sql.includes("INSERT INTO")) {
+          assert.equal(args?.length, 2);
+          assert.match(String(args![1]), /^[a-f0-9]{64}$/);
+          inserted = !claimed;
+          // Model a concurrent winner/uncertain commit conservatively: no retry.
+          claimed = true;
+          return { rows: inserted ? [{ email_id: args![0] }] : [] };
+        }
+        if (sql === "COMMIT" && inserted && options.failClaimCommit) {
+          throw Object.assign(new Error("PRIVATE DB detail"), { code: "08006" });
+        }
+        if (sql.startsWith("UPDATE") && options.failUpdate) {
+          throw Object.assign(new Error("PRIVATE DB detail"), { code: "42501" });
+        }
+        return { rows: [] };
+      },
+      release: () => { releases++; },
+    } as unknown as PoolClient;
+  } } as Pick<Pool, "connect">;
+  const log = {
+    info: (fields: object) => { events.push(fields as Record<string, unknown>); },
+    error: (fields: object) => { events.push(fields as Record<string, unknown>); },
+  };
+  return { pool, log, queries, events,
+    get connections() { return connections; }, get releases() { return releases; } };
+}
+
+test("direct SMTP test is inert by default and blocked outside Production Supabase", async () => {
+  for (const settings of [
+    { ...env, NITROCROP_SMTP_TEST_ONCE: undefined },
+    { ...env, NITROCROP_SMTP_TEST_ONCE: "1" },
+    { ...env, NODE_ENV: "development" },
+    { ...env, NITROCROP_DB_BACKEND: "replit" },
+  ]) {
+    const h = harness();
+    await runProductionSmtpTest({ ...h, env: settings, send: async () => {
+      assert.fail("SMTP must not run");
+    } });
+    assert.equal(h.connections, 0);
+  }
+});
+
+test("invalid SMTP configuration or recipient stops before DB or network", async () => {
+  for (const settings of [
+    { ...env, SMTP_PORT: "587" }, { ...env, SMTP_PASS: undefined },
+    { ...env, NITROCROP_SMTP_TEST_TO: "not-an-email" },
+    { ...env, NITROCROP_SMTP_TEST_TO: "x@example.test\r\nBcc: y@example.test" },
+  ]) {
+    const h = harness();
+    await runProductionSmtpTest({ ...h, env: settings });
+    assert.equal(h.connections, 0);
+    assert.deepEqual(h.events, [{
+      code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "smtp_config",
+      deliveryReason: "invalid_configuration",
+    }]);
+  }
+});
+
+test("verify precedes exactly one send; TLS465 and original message are preserved", async () => {
+  const order: string[] = [];
+  const result = await verifyAndSendSmtpTest(message, env, () => {
+    order.push("verified");
+  }, options => {
+    assert.equal(options.port, 465);
+    assert.equal(options.secure, true);
+    assert.equal(options.tls.rejectUnauthorized, true);
+    assert.equal(options.tls.servername, env.SMTP_HOST);
+    assert.equal(options.tls.minVersion, "TLSv1.2");
+    assert.equal(options.logger, false);
+    assert.equal(options.debug, false);
+    return {
+      verify: async () => { order.push("verify"); return true; },
+      sendMail: async mail => {
+        order.push("send");
+        assert.equal(mail.from.address, env.MAIL_FROM);
+        assert.equal(mail.to.address, message.to_email_address);
+        assert.equal(mail.subject, message.subject);
+        assert.equal(mail.text, message.body_plain);
+        return { accepted: ["PRIVATE recipient"], rejected: [], messageId: "PRIVATE server ID" };
+      },
+      close: () => { order.push("close"); },
+    };
+  });
+  assert.deepEqual(order, ["verify", "verified", "send", "close"]);
+  assert.deepEqual(result, {
+    acceptedCount: 1, rejectedCount: 0,
+    messageId: "<nitrocrop-smtp-aruba-v1@nitrocrop.taurusagsolution.com>",
+  });
+});
+
+test("TLS/auth failure closes transport, does not send and strips private details", async () => {
+  for (const [code, reason] of [
+    ["EAUTH", "authentication_failed"],
+    ["ERR_TLS_CERT_ALTNAME_INVALID", "tls_hostname_failed"],
+    ["CERT_HAS_EXPIRED", "tls_certificate_failed"],
+  ]) {
+    let closed = false;
+    await assert.rejects(verifyAndSendSmtpTest(message, env, () => assert.fail(), () => ({
+      verify: async () => {
+        throw Object.assign(new Error("PRIVATE password and server response"), {
+          code, responseCode: 535, response: "PRIVATE", command: "PRIVATE",
+        });
+      },
+      sendMail: async () => { assert.fail("No send after failed verify"); },
+      close: () => { closed = true; },
+    })), error => {
+      assert.deepEqual(deliveryDiagnostic(error), {
+        deliveryStage: "smtp_verify", deliveryReason: reason, smtpStatus: 535,
+      });
+      assert.ok(!JSON.stringify(error).includes("PRIVATE"));
+      return true;
+    });
+    assert.equal(closed, true);
+  }
+});
+
+test("SMTP rejection is reported without an automatic second send", async () => {
+  let sends = 0;
+  await assert.rejects(verifyAndSendSmtpTest(message, env, () => {}, () => ({
+    verify: async () => true,
+    sendMail: async () => {
+      sends++;
+      throw Object.assign(new Error("PRIVATE envelope"), { code: "EENVELOPE", responseCode: 550 });
+    },
+    close: () => {},
+  })), error => {
+    assert.deepEqual(deliveryDiagnostic(error), {
+      deliveryStage: "smtp_send", deliveryReason: "envelope_rejected", smtpStatus: 550,
+    });
+    return true;
+  });
+  assert.equal(sends, 1);
+});
+
+test("unconfirmed verification or rejected result is not reported as success", async () => {
+  await assert.rejects(verifyAndSendSmtpTest(message, env, () => assert.fail(), () => ({
+    verify: async () => false,
+    sendMail: async () => assert.fail("Unconfirmed TLS/auth must prevent send"),
+    close: () => {},
+  })), error => {
+    assert.deepEqual(deliveryDiagnostic(error), {
+      deliveryStage: "smtp_verify", deliveryReason: "verification_not_confirmed",
+    });
+    return true;
+  });
+  await assert.rejects(verifyAndSendSmtpTest(message, env, () => {}, () => ({
+    verify: async () => true,
+    sendMail: async () => ({ accepted: [], rejected: ["PRIVATE recipient"] }),
+    close: () => {},
+  })), error => {
+    assert.deepEqual(deliveryDiagnostic(error), {
+      deliveryStage: "smtp_send", deliveryReason: "not_accepted",
+      acceptedCount: 0, rejectedCount: 1,
+    });
+    return true;
+  });
+});
+
+test("durable claim precedes network; restarts and concurrent instances do not resend", async () => {
+  const h = harness();
+  let sends = 0;
+  const send: typeof verifyAndSendSmtpTest = async (mail, settings, verified) => {
+    assert.ok(h.queries.includes("COMMIT"));
+    assert.equal(h.releases, 1);
+    assert.equal(settings, env);
+    assert.equal(mail.subject, "Test SMTP Aruba da Nitrocrop");
+    assert.equal(mail.body_plain,
+      "Questa email verifica l’invio diretto dal backend Replit tramite Aruba, senza coinvolgere Clerk.");
+    sends++;
+    verified();
+    return { acceptedCount: 1, rejectedCount: 0, messageId: "synthetic-local-id" };
+  };
+  await Promise.all([
+    runProductionSmtpTest({ ...h, env, send }),
+    runProductionSmtpTest({ ...h, env, send }),
+  ]);
+  await runProductionSmtpTest({ ...h, env, send });
+  assert.equal(sends, 1);
+  assert.equal(h.connections, h.releases);
+  assert.ok(h.events.some(e => e.code === "SMTP_DIRECT_TEST_RECORDED"));
+  const accepted = h.events.find(e => e.code === "SMTP_DIRECT_TEST_ACCEPTED");
+  assert.equal(accepted?.inboxDelivery, "unconfirmed");
+  const logs = JSON.stringify(h.events);
+  for (const value of [env.SMTP_USER, env.SMTP_PASS, env.MAIL_FROM, env.NITROCROP_SMTP_TEST_TO,
+    "Questa email", "Test SMTP Aruba da Nitrocrop"]) {
+    assert.ok(!logs.includes(value!));
+  }
+  assert.ok(h.queries.every(sql => !/\b(CREATE|ALTER|DROP|DELETE|TRUNCATE)\b/.test(sql)));
+  assert.ok(h.queries.filter(sql => /INSERT|UPDATE/.test(sql))
+    .every(sql => sql.includes("clerk_mail.deliveries")));
+});
+
+test("uncertain claim COMMIT stops before SMTP and does not retry on restart", async () => {
+  const h = harness({ failClaimCommit: true });
+  const send: typeof verifyAndSendSmtpTest = async () => { assert.fail("No SMTP"); };
+  await runProductionSmtpTest({ ...h, env, send });
+  await runProductionSmtpTest({ ...h, env, send });
+  assert.ok(h.events.some(e => e.deliveryStage === "db_commit"));
+  assert.ok(h.queries.includes("ROLLBACK"));
+  assert.equal(h.connections, h.releases);
+});
+
+test("failed SMTP verification consumes the attempt and never retries automatically", async () => {
+  const h = harness();
+  let calls = 0;
+  const send: typeof verifyAndSendSmtpTest = async () => {
+    calls++;
+    throw deliveryFailure("smtp_verify", { code: "EAUTH", responseCode: 535 });
+  };
+  await runProductionSmtpTest({ ...h, env, send });
+  await runProductionSmtpTest({ ...h, env, send });
+  assert.equal(calls, 1);
+  assert.ok(!h.queries.some(q => q.startsWith("UPDATE")));
+  assert.ok(h.events.some(e => e.deliveryStage === "smtp_verify" && e.smtpStatus === 535));
+});
+
+test("SMTP accepted then DB failure does not resend and keeps acceptance evidence", async () => {
+  const h = harness({ failUpdate: true });
+  let sends = 0;
+  const send: typeof verifyAndSendSmtpTest = async (_mail, _env, verified) => {
+    sends++; verified();
+    return { acceptedCount: 1, rejectedCount: 0, messageId: "synthetic-local-id" };
+  };
+  await runProductionSmtpTest({ ...h, env, send });
+  await runProductionSmtpTest({ ...h, env, send });
+  assert.equal(sends, 1);
+  assert.ok(h.events.some(e => e.code === "SMTP_DIRECT_TEST_ACCEPTED"));
+  assert.ok(h.events.some(e => e.deliveryStage === "receipt_sent"));
+  assert.equal(h.connections, h.releases);
+});
+
+test("database connection failure is sanitized and prevents network activity", async () => {
+  const h = harness();
+  const pool = { connect: async () => {
+    throw Object.assign(new Error("PRIVATE connection string"), { code: "28P01" });
+  } } as unknown as Pick<Pool, "connect">;
+  await runProductionSmtpTest({ ...h, pool, env, send: async () => assert.fail() });
+  assert.deepEqual(h.events, [{
+    code: "SMTP_DIRECT_TEST_FAILED", deliveryStage: "db_connect",
+    deliveryReason: "authentication_failed",
+  }]);
+});

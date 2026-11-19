@@ -68,7 +68,9 @@ export async function verifyAndSendSmtpTest(
   const messageId = "<nitrocrop-smtp-aruba-v1@nitrocrop.taurusagsolution.com>";
   try {
     transport = factory(options);
-    await transport.verify();
+    if (await transport.verify() !== true) {
+      throw new EmailDeliveryFailure("smtp_verify", "verification_not_confirmed");
+    }
     verified();
     stage = "smtp_send";
     const result = await transport.sendMail({ ...originalMail(message, from), messageId });
@@ -78,7 +80,9 @@ export async function verifyAndSendSmtpTest(
       messageId,
     };
     if (summary.acceptedCount !== 1 || summary.rejectedCount !== 0) {
-      throw new EmailDeliveryFailure("smtp_send", "not_accepted");
+      throw new EmailDeliveryFailure("smtp_send", "not_accepted", undefined, {
+        acceptedCount: summary.acceptedCount, rejectedCount: summary.rejectedCount,
+      });
     }
     return summary;
   } catch (error) {
