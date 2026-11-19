@@ -6,7 +6,7 @@ import type { Pool, PoolClient } from "pg";
 import { Webhook } from "svix";
 import { createClerkEmailRouter } from "./clerk-email";
 import { PostgresEmailReceiptStore } from "../lib/clerk-email/store";
-import { messageFingerprint, parseEmailEvent, smtpConfig } from "../lib/clerk-email/message";
+import { messageFingerprint, parseEmailEvent, smtpConfig, invitationSmtpEnv, isInvitationEmail } from "../lib/clerk-email/message";
 import { originalMail, sendClerkEmail } from "../lib/clerk-email/smtp";
 import { deliveryDiagnostic, deliveryFailure } from "../lib/clerk-email/diagnostics";
 import { readFileSync } from "node:fs";
@@ -80,6 +80,7 @@ async function withEndpoint(
   action: (post: (body?: unknown, headers?: Record<string, string>, raw?: string) => Promise<Response>) => Promise<void>,
   signingSecret: () => string | undefined = () => secret,
   logs?: unknown[],
+  invitation = false,
 ) {
   const app = express();
   if (logs) app.use((req, _res, next) => {
@@ -88,6 +89,10 @@ async function withEndpoint(
   });
   app.use(createClerkEmailRouter({
     signingSecret, store: new PostgresEmailReceiptStore(db.pool()), send,
+    ...(invitation ? {
+      path: "/api/webhooks/clerk-email-invito" as const,
+      accepts: isInvitationEmail,
+    } : {}),
   }));
   // Proves the webhook terminates before user-session/origin middleware.
   app.use((_req, res) => { res.status(401).end(); });
@@ -99,7 +104,7 @@ async function withEndpoint(
       const payload = raw ?? JSON.stringify(body);
       const timestamp = new Date();
       const id = "msg_synthetic";
-      return fetch(`http://127.0.0.1:${port}/api/webhooks/clerk-email`, {
+      return fetch(`http://127.0.0.1:${port}/api/webhooks/${invitation ? "clerk-email-invito" : "clerk-email"}`, {
         method: "POST", body: payload,
         headers: {
           "content-type": "application/json", "svix-id": id,
@@ -125,6 +130,57 @@ test("missing, invalid, expired and body-tampered signatures are rejected before
     for (const headers of cases) assert.equal((await post(fixture, headers)).status, 401);
   });
   assert.equal(db.queries.length, 0);
+});
+
+test("invitation endpoint verifies signatures, filters templates and deduplicates retries", async () => {
+  const db = new FakeDatabase(); let sent = 0;
+  const invite = { ...fixture, data: { ...fixture.data, slug: "invitation" } };
+  await withEndpoint(db, async message => {
+    assert.equal(message.slug, "invitation"); sent++;
+  }, async post => {
+    assert.equal((await post(invite, { "svix-signature": "" })).status, 401);
+    assert.equal((await post({ ...fixture, data: { ...fixture.data, slug: "reset_password_code" } })).status, 204);
+    assert.equal((await post(fixture)).status, 400);
+    assert.equal(db.queries.length, 0);
+    assert.equal((await post({ ...invite, data: { ...invite.data, delivered_by_clerk: true } })).status, 204);
+    assert.equal((await post(invite)).status, 204);
+    assert.equal((await post(invite)).status, 204);
+  }, () => secret, undefined, true);
+  assert.equal(sent, 1);
+});
+
+test("invitation endpoint requires its own signing secret and retries SMTP failures", async () => {
+  const db = new FakeDatabase();
+  const invite = { ...fixture, data: { ...fixture.data, slug: "invitation" } };
+  await withEndpoint(db, async () => assert.fail(), async post => {
+    assert.equal((await post(invite)).status, 503);
+  }, () => undefined, undefined, true);
+  let attempts = 0;
+  await withEndpoint(db, async () => {
+    if (++attempts === 1) throw new Error("PRIVATE");
+  }, async post => {
+    assert.equal((await post(invite)).status, 503);
+    assert.equal((await post(invite)).status, 204);
+  }, () => secret, undefined, true);
+  assert.equal(attempts, 2);
+});
+
+test("invitation SMTP uses only dedicated credentials and sender, with TLS verified", () => {
+  const env = {
+    SMTP_HOST: "smtp.example.test", SMTP_PORT: "465",
+    SMTP_USER: "ordinary@example.test", SMTP_PASS: "ordinary-password",
+    MAIL_FROM: "ordinary@example.test",
+    SMTP_USER_INVITO: "invites@example.test", SMTP_PASS_INVITO: "invitation-password",
+  };
+  const config = smtpConfig(invitationSmtpEnv(env));
+  assert.deepEqual(config.auth, { user: env.SMTP_USER_INVITO, pass: env.SMTP_PASS_INVITO });
+  assert.equal(config.from, env.SMTP_USER_INVITO);
+  assert.equal(config.port, 465); assert.equal(config.tls.rejectUnauthorized, true);
+  assert.equal(config.tls.servername, env.SMTP_HOST);
+  assert.throws(() => smtpConfig(invitationSmtpEnv({ ...env, SMTP_USER_INVITO: undefined })));
+  assert.throws(() => smtpConfig(invitationSmtpEnv({ ...env, SMTP_PASS_INVITO: undefined })));
+  assert.throws(() => isInvitationEmail(parseEmailEvent(fixture)!));
+  assert.equal(isInvitationEmail(parseEmailEvent({ ...fixture, data: { ...fixture.data, slug: "reset_password_code" } })!), false);
 });
 
 test("raw signed bytes, including whitespace, are verified before JSON parsing without a session", async () => {

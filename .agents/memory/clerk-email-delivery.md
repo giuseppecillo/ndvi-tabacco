@@ -41,3 +41,12 @@ automatici ripetuti; la normale politica di retry dei webhook non è adatta.
 
 **How to apply:** tenere distinta la semantica del test da quella dei messaggi di
 autenticazione e richiedere una nuova decisione prima di ripetere un test incerto.
+
+Il titolare richiede una casella distinta per gli inviti, con credenziali
+`SMTP_USER_INVITO` e `SMTP_PASS_INVITO`, separata dalle email di autenticazione.
+
+**Why:** gli inviti devono essere inviati da un'altra casella di posta, come
+richiesto esplicitamente dal titolare.
+
+**How to apply:** non ripiegare sulle credenziali ordinarie quando quelle
+dedicate agli inviti mancano; mantenere distinti i messaggi dei due canali.

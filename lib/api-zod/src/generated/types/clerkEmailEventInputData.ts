@@ -9,6 +9,8 @@
 export type ClerkEmailEventInputData = {
   id?: string;
   object?: string;
+  /** @nullable */
+  slug?: string | null;
   delivered_by_clerk?: boolean;
   to_email_address?: string;
   subject?: string;

@@ -8,6 +8,7 @@ const address = z.string().email().max(320).refine(value => !/[\r\n]/.test(value
 const email = z.object({
   id: z.string().regex(/^ema_[A-Za-z0-9_-]+$/).max(200),
   object: z.literal("email"),
+  slug: z.string().min(1).max(200).nullable().optional(),
   delivered_by_clerk: z.literal(false),
   to_email_address: address,
   subject: z.string().min(1).max(998).refine(value => !/[\r\n]/.test(value)),
@@ -16,6 +17,23 @@ const email = z.object({
 }).refine(value => Boolean(value.body || value.body_plain));
 
 export type ClerkEmailMessage = z.infer<typeof email>;
+
+// Match Clerk's template identifier, never the translated subject or HTML.
+export function isInvitationEmail(message: ClerkEmailMessage): boolean {
+  if (!message.slug) throw new Error("EMAIL_TEMPLATE_REQUIRED");
+  return message.slug === "invitation";
+}
+
+export function invitationSmtpEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  // No fallback to the authentication mailbox if invitation credentials are absent.
+  return {
+    SMTP_HOST: env.SMTP_HOST,
+    SMTP_PORT: env.SMTP_PORT,
+    SMTP_USER: env.SMTP_USER_INVITO,
+    SMTP_PASS: env.SMTP_PASS_INVITO,
+    MAIL_FROM: env.SMTP_USER_INVITO,
+  };
+}
 
 export function parseEmailEvent(value: unknown): ClerkEmailMessage | null {
   const event = ReceiveClerkEmailBody.parse(value);

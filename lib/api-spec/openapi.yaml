@@ -11,6 +11,27 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /webhooks/clerk-email-invito:
+    post:
+      operationId: receiveClerkInvitationEmail
+      security: []
+      description: Svix-signed raw JSON; only email.created with delivered_by_clerk=false and template slug invitation. Uses dedicated invitation SMTP credentials.
+      parameters:
+        - { name: svix-id, in: header, required: true, schema: { type: string } }
+        - { name: svix-timestamp, in: header, required: true, schema: { type: string } }
+        - { name: svix-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClerkEmailEventInput" }
+      responses:
+        "204": { description: "Ignored signed event, already sent, or SMTP accepted and receipt committed" }
+        "400": { description: Invalid signed payload }
+        "401": { description: Invalid or missing Svix signature }
+        "413": { description: Body too large }
+        "415": { description: Unsupported media type or compression }
+        "503": { description: "Configuration, persistence or SMTP failure; retry" }
   /webhooks/clerk-email:
     post:
       operationId: receiveClerkEmail
@@ -386,6 +407,7 @@ components:
           properties:
             id: { type: string }
             object: { type: string }
+            slug: { type: [string, "null"] }
             delivered_by_clerk: { type: boolean }
             to_email_address: { type: string }
             subject: { type: string }

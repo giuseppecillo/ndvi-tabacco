@@ -5,6 +5,8 @@ import type { EmailReceiptStore } from "../lib/clerk-email/store";
 import { deliveryDiagnostic } from "../lib/clerk-email/diagnostics";
 
 type Dependencies = {
+  path?: "/api/webhooks/clerk-email" | "/api/webhooks/clerk-email-invito";
+  accepts?: (message: ClerkEmailMessage) => boolean;
   signingSecret: () => string | undefined;
   store: EmailReceiptStore;
   send: (message: ClerkEmailMessage) => Promise<void>;
@@ -12,7 +14,7 @@ type Dependencies = {
 
 export function createClerkEmailRouter(deps: Dependencies): Router {
   const router = express.Router();
-  router.post("/api/webhooks/clerk-email",
+  router.post(deps.path ?? "/api/webhooks/clerk-email",
     (_req, res, next) => {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -46,6 +48,7 @@ export function createClerkEmailRouter(deps: Dependencies): Router {
       let message: ClerkEmailMessage | null;
       try {
         message = parseEmailEvent(JSON.parse(req.body.toString("utf8")));
+        if (message && deps.accepts && !deps.accepts(message)) message = null;
       } catch {
         res.status(400).end(); return;
       }

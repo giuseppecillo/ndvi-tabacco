@@ -12,6 +12,7 @@ import { pool as applicationPool } from "@workspace/db";
 import { createClerkEmailRouter } from "./routes/clerk-email";
 import { PostgresEmailReceiptStore } from "./lib/clerk-email/store";
 import { sendClerkEmail } from "./lib/clerk-email/smtp";
+import { invitationSmtpEnv, isInvitationEmail } from "./lib/clerk-email/message";
 
 const app: Express = express();
 
@@ -39,6 +40,14 @@ app.use(createClerkEmailRouter({
   signingSecret: () => process.env.CLERK_EMAIL_WEBHOOK_SIGNING_SECRET,
   store: new PostgresEmailReceiptStore(applicationPool),
   send: sendClerkEmail,
+  accepts: message => !isInvitationEmail(message),
+}));
+app.use(createClerkEmailRouter({
+  path: "/api/webhooks/clerk-email-invito",
+  signingSecret: () => process.env.CLERK_INVITO_WEBHOOK_SIGNING_SECRET,
+  store: new PostgresEmailReceiptStore(applicationPool),
+  accepts: isInvitationEmail,
+  send: message => sendClerkEmail(message, invitationSmtpEnv(process.env)),
 }));
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({
