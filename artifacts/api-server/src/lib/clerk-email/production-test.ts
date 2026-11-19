@@ -5,10 +5,11 @@ import { messageFingerprint, smtpConfig, smtpTestConfigurationIssues,
 import { deliveryDiagnostic, deliveryFailure, type DeliveryStage } from "./diagnostics";
 import { verifyAndSendSmtpTest } from "./smtp";
 
-// Fixed campaign, deliberately NOT a random ID or an operator-configurable ID.
+// Stable activation flag; the second attempt was explicitly requested by the owner.
+// Never rotate this receipt automatically or reset an earlier receipt.
 // Once claimed, even an uncertain SMTP outcome must never be retried on restart.
 export const SMTP_TEST_CAMPAIGN = "aruba-direct-v1";
-export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v1";
+export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v2";
 type TestLogger = {
   info(fields: object, message: string): void;
   error(fields: object, message: string): void;

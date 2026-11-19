@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Pool, PoolClient } from "pg";
-import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN } from "./production-test";
+import { runProductionSmtpTest, SMTP_TEST_CAMPAIGN, SMTP_TEST_RECEIPT } from "./production-test";
 import { verifyAndSendSmtpTest } from "./smtp";
 import { deliveryDiagnostic, deliveryFailure } from "./diagnostics";
 import { smtpTestConfigurationIssues, smtpTestConfigurationReport } from "./message";
@@ -35,6 +35,7 @@ function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean } = 
         queries.push(sql);
         if (sql.includes("INSERT INTO")) {
           assert.equal(args?.length, 2);
+          assert.equal(args![0], "ema_direct_smtp_aruba_v2");
           assert.match(String(args![1]), /^[a-f0-9]{64}$/);
           inserted = !claimed;
           // Model a concurrent winner/uncertain commit conservatively: no retry.
@@ -59,6 +60,12 @@ function harness(options: { failClaimCommit?: boolean; failUpdate?: boolean } = 
   return { pool, log, queries, events,
     get connections() { return connections; }, get releases() { return releases; } };
 }
+
+test("owner-authorized second attempt uses a distinct fixed receipt without resetting the first", () => {
+  assert.equal(SMTP_TEST_CAMPAIGN, "aruba-direct-v1");
+  assert.equal(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v2");
+  assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v1");
+});
 
 test("direct SMTP test is inert by default and blocked outside Production Supabase", async () => {
   for (const settings of [
@@ -223,7 +230,7 @@ test("verify precedes exactly one send; TLS465 and original message are preserve
   assert.deepEqual(order, ["verify", "verified", "send", "close"]);
   assert.deepEqual(result, {
     acceptedCount: 1, rejectedCount: 0,
-    messageId: "<nitrocrop-smtp-aruba-v1@nitrocrop.taurusagsolution.com>",
+    messageId: "<nitrocrop-smtp-aruba-v2@nitrocrop.taurusagsolution.com>",
   });
 });
 
