@@ -112,6 +112,38 @@ test("direct SMTP test is inert by default and blocked outside Production Supaba
   }
 });
 
+test("padded invitation activation sends once without modifying SMTP credentials", async () => {
+  const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: `  ${SMTP_INVITATION_CAMPAIGN}  `,
+    SMTP_USER_INVITO: "invite-user", SMTP_PASS_INVITO: " opaque password ",
+    MAIL_FROM_INVITO: "invite@example.test" };
+  const h = harness({ receipt: SMTP_INVITATION_RECEIPT });
+  let sends = 0;
+  const send: typeof verifyAndSendSmtpTest = async (_mail, config, verified) => {
+    sends++;
+    assert.equal(config.SMTP_PASS, " opaque password ");
+    verified();
+    return { acceptedCount: 1, rejectedCount: 0, messageId: "synthetic" };
+  };
+  await runProductionSmtpTest({ ...h, env: settings, send });
+  await runProductionSmtpTest({ ...h, env: settings, mode: "password-change", send });
+  assert.equal(h.connections, 0);
+  await runProductionSmtpTest({ ...h, env: settings, mode: "invitation", send });
+  await runProductionSmtpTest({ ...h, env: settings, mode: "invitation", send });
+  assert.equal(sends, 1);
+  assert.equal(settings.NITROCROP_SMTP_TEST_ONCE, `  ${SMTP_INVITATION_CAMPAIGN}  `);
+});
+
+test("blank or internally altered activation remains inert", async () => {
+  for (const activation of ["   ", "aruba- invito-v1", "aruba-invito-v1-extra"]) {
+    const h = harness();
+    for (const mode of [undefined, "invitation", "password-change"] as const) {
+      await runProductionSmtpTest({ ...h, env: { ...env, NITROCROP_SMTP_TEST_ONCE: activation }, mode,
+        send: async () => assert.fail("Unknown campaign must remain inert") });
+    }
+    assert.equal(h.connections, 0);
+  }
+});
+
 test("paired invitation and password notice send at most once per channel, to one dedicated recipient", async () => {
   const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_ACCOUNT_NOTICES_CAMPAIGN,
     NITROCROP_SMTP_ACCOUNT_TEST_TO: "account-test@example.test",

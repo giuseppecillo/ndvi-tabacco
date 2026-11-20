@@ -30,7 +30,10 @@ type Dependencies = {
 export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSendSmtpTest, mode }: Dependencies) {
   const invitation = mode === "invitation";
   const passwordChange = mode === "password-change";
-  const paired = env.NITROCROP_SMTP_TEST_ONCE === SMTP_ACCOUNT_NOTICES_CAMPAIGN && Boolean(mode);
+  // This noncredential activation value may acquire padding in the settings UI.
+  // Normalize only its surrounding whitespace, never SMTP credentials/addresses.
+  const activation = env.NITROCROP_SMTP_TEST_ONCE?.trim();
+  const paired = activation === SMTP_ACCOUNT_NOTICES_CAMPAIGN && Boolean(mode);
   // The password notice is available only in the explicitly activated pair.
   if (passwordChange && !paired) return;
   const campaign = paired ? SMTP_ACCOUNT_NOTICES_CAMPAIGN
@@ -38,7 +41,7 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
   const receipt = passwordChange ? SMTP_PASSWORD_NOTICE_RECEIPT
     : invitation ? SMTP_INVITATION_RECEIPT : SMTP_TEST_RECEIPT;
   // Default path performs no DB access, configuration read or SMTP operation.
-  if (env.NITROCROP_SMTP_TEST_ONCE !== campaign) return;
+  if (activation !== campaign) return;
   const recipientSetting = paired
     ? env.NITROCROP_SMTP_ACCOUNT_TEST_TO !== undefined
       ? "NITROCROP_SMTP_ACCOUNT_TEST_TO" : "NITROCROP_SMTP_TEST_TO"

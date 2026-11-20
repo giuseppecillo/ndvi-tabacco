@@ -23,6 +23,9 @@ viene usato solo se `NITROCROP_SMTP_INVITO_TEST_TO` non è definito.
 Un valore dedicato presente ma vuoto o non valido blocca il test, senza
 ripiegare su un altro indirizzo. I log indicano `campaign` e `recipientSetting`
 (soltanto il nome della variabile scelta, mai l'indirizzo o le credenziali).
+Gli spazi iniziali e finali di `NITROCROP_SMTP_TEST_ONCE` sono ignorati nel
+confronto con la campagna autorizzata. Nomi diversi o spazi interni non sono
+accettati. Credenziali SMTP e indirizzi non vengono corretti o troncati.
 
 La prova usa la ricevuta inviti già predisposta, senza azzerarla: se è già
 prenotata, si arresta con `already_claimed`. Non effettuare reset automatici.
