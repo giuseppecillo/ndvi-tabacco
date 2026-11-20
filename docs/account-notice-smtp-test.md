@@ -1,5 +1,32 @@
 # Prova SMTP: invito account e notifica cambio password
 
+## Test della sola casella inviti
+
+Per pubblicare una sola prova del servizio inviti, senza attivare il test
+notifica password, usare queste impostazioni in Production app secrets:
+
+| Nome | Valore |
+| --- | --- |
+| NITROCROP_SMTP_TEST_ONCE | aruba-invito-v1 |
+| NITROCROP_SMTP_INVITO_TEST_TO | Il destinatario di prova autorizzato |
+| NITROCROP_SMTP_TEST_DIAGNOSTIC_ONLY | 0 |
+
+Il mittente effettivo è esclusivamente `MAIL_FROM_INVITO`, con autenticazione
+`SMTP_USER_INVITO` e `SMTP_PASS_INVITO`. Controllare l'ortografia del dominio
+della casella prima della pubblicazione: il codice non sostituisce né corregge
+il mittente configurato. `SMTP_HOST` e `SMTP_PORT=465` sono condivisi.
+Le variabili del test doppio e del vecchio test generico non attivano invii
+aggiuntivi quando è selezionata questa campagna.
+
+La prova usa la ricevuta inviti già predisposta, senza azzerarla: se è già
+prenotata, si arresta con `already_claimed`. Non effettuare reset automatici.
+Il controllo di disponibilità della ricevuta deve essere in sola lettura.
+Il messaggio è una prova SMTP diretta, non un vero invito Clerk e non crea
+utenti. Nessun invio durante build o test offline: il tentativo è previsto
+all'avvio della release Production dopo Republish manuale.
+
+## Test abbinato dei due canali
+
 Due messaggi esplicitamente contrassegnati TEST, non eventi Clerk reali:
 nessun account nuovo, cambio password, codice o link di autenticazione.
 Questa prova verifica i due trasporti SMTP, non il contenuto dei modelli Clerk
