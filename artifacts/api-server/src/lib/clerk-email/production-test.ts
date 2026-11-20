@@ -39,19 +39,26 @@ export async function runProductionSmtpTest({ env, pool, log, send = verifyAndSe
     : invitation ? SMTP_INVITATION_RECEIPT : SMTP_TEST_RECEIPT;
   // Default path performs no DB access, configuration read or SMTP operation.
   if (env.NITROCROP_SMTP_TEST_ONCE !== campaign) return;
+  const recipientSetting = paired
+    ? env.NITROCROP_SMTP_ACCOUNT_TEST_TO !== undefined
+      ? "NITROCROP_SMTP_ACCOUNT_TEST_TO" : "NITROCROP_SMTP_TEST_TO"
+    : invitation && env.NITROCROP_SMTP_INVITO_TEST_TO !== undefined
+      ? "NITROCROP_SMTP_INVITO_TEST_TO" : "NITROCROP_SMTP_TEST_TO";
+  const recipient = env[recipientSetting];
   if (mode) {
     const baseLog = log;
     log = {
-      info: (fields, message) => baseLog.info({ ...fields,
+      info: (fields, message) => baseLog.info({ ...fields, campaign, recipientSetting,
         channel: invitation ? "invitation" : "password_change" }, message),
-      error: (fields, message) => baseLog.error({ ...fields,
+      error: (fields, message) => baseLog.error({ ...fields, campaign, recipientSetting,
         channel: invitation ? "invitation" : "password_change" }, message),
     };
   }
-  // Dedicated recipient: never reuse the recipient of an earlier direct test.
-  if (invitation) env = { ...env, ...invitationSmtpEnv(env),
-    NITROCROP_SMTP_TEST_TO: env.NITROCROP_SMTP_INVITO_TEST_TO };
-  if (paired) env = { ...env, NITROCROP_SMTP_TEST_TO: env.NITROCROP_SMTP_ACCOUNT_TEST_TO };
+  // Explicit dedicated settings take precedence, even if invalid. The owner
+  // also configures the shared TEST_TO setting: never overwrite it with undefined.
+  // Mailbox credentials remain strictly channel-specific, with no fallback.
+  if (mode) env = { ...env, ...(invitation ? invitationSmtpEnv(env) : {}),
+    NITROCROP_SMTP_TEST_TO: recipient };
   if (env.NODE_ENV !== "production" || env.NITROCROP_DB_BACKEND !== "supabase") {
     log.error({ code: "SMTP_DIRECT_TEST_BLOCKED", reason: "production_supabase_required" },
       "SMTP test not executed");

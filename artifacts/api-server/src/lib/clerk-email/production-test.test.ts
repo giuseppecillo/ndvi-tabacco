@@ -71,7 +71,7 @@ test("owner-authorized fifth attempt uses a distinct fixed receipt without reset
   assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v4");
 });
 
-test("invitation mailbox test requires a new campaign and dedicated recipient, sends once and never falls back", async () => {
+test("invitation mailbox test prioritizes dedicated recipient, sends once and never falls back on credentials", async () => {
   const h = harness({ receipt: SMTP_INVITATION_RECEIPT }); let sends = 0;
   const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_INVITATION_CAMPAIGN,
     NITROCROP_SMTP_INVITO_TEST_TO: "invitation-recipient@example.test",
@@ -89,7 +89,7 @@ test("invitation mailbox test requires a new campaign and dedicated recipient, s
   assert.equal(sends, 0);
   for (let i = 0; i < 2; i++) await runProductionSmtpTest({ env: settings, pool: h.pool, log: h.log, send, mode: "invitation" });
   assert.equal(sends, 1);
-  for (const field of ["NITROCROP_SMTP_INVITO_TEST_TO", "SMTP_PASS_INVITO", "MAIL_FROM_INVITO"]) {
+  for (const field of ["SMTP_PASS_INVITO", "MAIL_FROM_INVITO"]) {
     const blocked = harness({ receipt: SMTP_INVITATION_RECEIPT });
     await runProductionSmtpTest({ env: { ...settings, [field]: undefined }, pool: blocked.pool,
       log: blocked.log, mode: "invitation", send: async () => assert.fail("Missing dedicated configuration") });
@@ -142,8 +142,9 @@ test("paired invitation and password notice send at most once per channel, to on
   }
 });
 
-test("paired tests never reuse old recipients or send without the intended channel credentials", async () => {
-  const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_ACCOUNT_NOTICES_CAMPAIGN };
+test("paired tests never send without any recipient or the intended channel credentials", async () => {
+  const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_ACCOUNT_NOTICES_CAMPAIGN,
+    NITROCROP_SMTP_TEST_TO: undefined };
   for (const mode of ["invitation", "password-change"] as const) {
     const h = harness();
     await runProductionSmtpTest({ ...h, env: settings, mode,
@@ -154,6 +155,42 @@ test("paired tests never reuse old recipients or send without the intended chann
   await runProductionSmtpTest({ ...h, env, mode: "password-change",
     send: async () => assert.fail("Legacy flag cannot activate password notice") });
   assert.equal(h.connections, 0);
+});
+
+test("shared TEST_TO survives channel selection without logging its value", async () => {
+  for (const campaign of [SMTP_INVITATION_CAMPAIGN, SMTP_ACCOUNT_NOTICES_CAMPAIGN]) {
+    const modes = campaign === SMTP_INVITATION_CAMPAIGN
+      ? ["invitation"] as const : ["invitation", "password-change"] as const;
+    for (const mode of modes) {
+      const h = harness({ receipt: mode === "invitation" ? SMTP_INVITATION_RECEIPT : SMTP_PASSWORD_NOTICE_RECEIPT });
+      const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: campaign,
+        SMTP_USER_INVITO: "invite-user", SMTP_PASS_INVITO: "invite-password",
+        MAIL_FROM_INVITO: "invite@example.test" };
+      let sends = 0;
+      await runProductionSmtpTest({ ...h, env: settings, mode, send: async (mail, config, verified) => {
+        sends++; verified();
+        assert.equal(mail.to_email_address, env.NITROCROP_SMTP_TEST_TO);
+        assert.equal(config.SMTP_USER, mode === "invitation" ? settings.SMTP_USER_INVITO : env.SMTP_USER);
+        return { acceptedCount: 1, rejectedCount: 0, messageId: "synthetic" };
+      } });
+      assert.equal(sends, 1);
+      assert.ok(h.events.every(event => event.recipientSetting === "NITROCROP_SMTP_TEST_TO"));
+      assert.ok(h.events.every(event => event.campaign === campaign));
+      assert.ok(!JSON.stringify(h.events).includes(String(env.NITROCROP_SMTP_TEST_TO)));
+    }
+  }
+});
+
+test("invalid explicit recipient never falls back to a valid shared address", async () => {
+  for (const campaign of [SMTP_INVITATION_CAMPAIGN, SMTP_ACCOUNT_NOTICES_CAMPAIGN]) {
+    const h = harness();
+    await runProductionSmtpTest({ ...h, mode: "invitation",
+      env: { ...env, NITROCROP_SMTP_TEST_ONCE: campaign,
+        NITROCROP_SMTP_INVITO_TEST_TO: "", NITROCROP_SMTP_ACCOUNT_TEST_TO: "not-an-email",
+        SMTP_USER_INVITO: "invite-user", SMTP_PASS_INVITO: "invite-password", MAIL_FROM_INVITO: "invite@example.test" },
+      send: async () => assert.fail("Explicit invalid settings must block") });
+    assert.equal(h.connections, 0);
+  }
 });
 
 test("invalid SMTP configuration or recipient stops before DB or network", async () => {

@@ -18,6 +18,12 @@ il mittente configurato. `SMTP_HOST` e `SMTP_PORT=465` sono condivisi.
 Le variabili del test doppio e del vecchio test generico non attivano invii
 aggiuntivi quando è selezionata questa campagna.
 
+È supportato anche `NITROCROP_SMTP_TEST_TO` come destinatario condiviso:
+viene usato solo se `NITROCROP_SMTP_INVITO_TEST_TO` non è definito.
+Un valore dedicato presente ma vuoto o non valido blocca il test, senza
+ripiegare su un altro indirizzo. I log indicano `campaign` e `recipientSetting`
+(soltanto il nome della variabile scelta, mai l'indirizzo o le credenziali).
+
 La prova usa la ricevuta inviti già predisposta, senza azzerarla: se è già
 prenotata, si arresta con `already_claimed`. Non effettuare reset automatici.
 Il controllo di disponibilità della ricevuta deve essere in sola lettura.
@@ -53,7 +59,11 @@ Ogni canale prenota una ricevuta durevole prima di qualsiasi connessione SMTP.
 Quella dell'invito è la stessa già predisposta: non si resetta e, se consumata,
 il messaggio non riparte. La notifica ha una ricevuta separata.
 Non vengono mai effettuati retry automatici, neppure dopo errori o riavvii.
-Il vecchio test generico e i precedenti destinatari non vengono riutilizzati.
+La vecchia campagna generica non viene eseguita insieme al test abbinato.
+Per la campagna abbinata il destinatario dedicato è
+`NITROCROP_SMTP_ACCOUNT_TEST_TO`; se non definito viene mantenuto
+`NITROCROP_SMTP_TEST_TO`, senza sovrascriverlo con un valore assente.
+Una variabile dedicata presente ma non valida blocca comunque il test.
 
 Nei log cercare `SMTP_DIRECT_TEST_VERIFIED`, `SMTP_DIRECT_TEST_ACCEPTED` e
 `SMTP_DIRECT_TEST_RECORDED` con channel `invitation` o `password_change`.
