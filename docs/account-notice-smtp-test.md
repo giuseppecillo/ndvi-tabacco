@@ -27,8 +27,11 @@ Gli spazi iniziali e finali di `NITROCROP_SMTP_TEST_ONCE` sono ignorati nel
 confronto con la campagna autorizzata. Nomi diversi o spazi interni non sono
 accettati. Credenziali SMTP e indirizzi non vengono corretti o troncati.
 
-La prova usa la ricevuta inviti già predisposta, senza azzerarla: se è già
-prenotata, si arresta con `already_claimed`. Non effettuare reset automatici.
+Il titolare ha autorizzato un secondo tentativo dopo il rifiuto SMTP 535.
+Questa release usa `ema_direct_smtp_invito_v2`, senza modificare né azzerare
+la prima ricevuta. La campagna resta `aruba-invito-v1`, senza nuovi Secret.
+Se la seconda ricevuta è già prenotata, si arresta con `already_claimed`.
+Non effettuare reset o rotazioni automatiche.
 Il controllo di disponibilità della ricevuta deve essere in sola lettura.
 Il messaggio è una prova SMTP diretta, non un vero invito Clerk e non crea
 utenti. Nessun invio durante build o test offline: il tentativo è previsto
@@ -59,7 +62,7 @@ con backend Supabase. Non è un comando invocabile dalla Shell di sviluppo.
 Nessun endpoint pubblico, modifica a Clerk, Delivered by Clerk, DNS o schema.
 
 Ogni canale prenota una ricevuta durevole prima di qualsiasi connessione SMTP.
-Quella dell'invito è la stessa già predisposta: non si resetta e, se consumata,
+Quella dell'invito è la stessa del test singolo di questa release: non si resetta e, se consumata,
 il messaggio non riparte. La notifica ha una ricevuta separata.
 Non vengono mai effettuati retry automatici, neppure dopo errori o riavvii.
 La vecchia campagna generica non viene eseguita insieme al test abbinato.

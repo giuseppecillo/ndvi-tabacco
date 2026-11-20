@@ -71,6 +71,22 @@ test("owner-authorized fifth attempt uses a distinct fixed receipt without reset
   assert.notEqual(SMTP_TEST_RECEIPT, "ema_direct_smtp_aruba_v4");
 });
 
+test("owner-authorized second invitation attempt preserves a distinct durable receipt and local Message-ID", async () => {
+  assert.equal(SMTP_INVITATION_CAMPAIGN, "aruba-invito-v1");
+  assert.equal(SMTP_INVITATION_RECEIPT, "ema_direct_smtp_invito_v2");
+  assert.notEqual(SMTP_INVITATION_RECEIPT, "ema_direct_smtp_invito_v1");
+  const result = await verifyAndSendSmtpTest({ ...message, id: SMTP_INVITATION_RECEIPT },
+    env, () => {}, () => ({
+      verify: async () => true,
+      sendMail: async mail => {
+        assert.equal(mail.messageId, "<nitrocrop-smtp-invito-v2@nitrocrop.taurusagsolution.com>");
+        return { accepted: ["synthetic"], rejected: [] };
+      },
+      close: () => {},
+    }));
+  assert.equal(result.acceptedCount, 1);
+});
+
 test("invitation mailbox test prioritizes dedicated recipient, sends once and never falls back on credentials", async () => {
   const h = harness({ receipt: SMTP_INVITATION_RECEIPT }); let sends = 0;
   const settings = { ...env, NITROCROP_SMTP_TEST_ONCE: SMTP_INVITATION_CAMPAIGN,

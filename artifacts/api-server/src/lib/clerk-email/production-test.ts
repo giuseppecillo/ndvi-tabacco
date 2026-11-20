@@ -11,7 +11,9 @@ import { verifyAndSendSmtpTest } from "./smtp";
 export const SMTP_TEST_CAMPAIGN = "aruba-direct-v1";
 export const SMTP_TEST_RECEIPT = "ema_direct_smtp_aruba_v5";
 export const SMTP_INVITATION_CAMPAIGN = "aruba-invito-v1";
-export const SMTP_INVITATION_RECEIPT = "ema_direct_smtp_invito_v1";
+// Second invitation attempt explicitly authorized by the owner after SMTP 535.
+// Preserve the failed first receipt; never rotate on restart or failure.
+export const SMTP_INVITATION_RECEIPT = "ema_direct_smtp_invito_v2";
 export const SMTP_ACCOUNT_NOTICES_CAMPAIGN = "aruba-account-notices-v1";
 export const SMTP_PASSWORD_NOTICE_RECEIPT = "ema_direct_smtp_password_notice_v1";
 type TestLogger = {
