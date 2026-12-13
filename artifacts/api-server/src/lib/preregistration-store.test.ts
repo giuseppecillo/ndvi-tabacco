@@ -53,11 +53,11 @@ test("preregistrationJson never exposes password_hash", () => {
   assert.equal(json.vatNumber, "01234567890");
 });
 
-test("buildAdminNotificationMail sends only 'richiesta iscrizione' without personal data", () => {
+test("buildAdminNotificationMail sends only 'richiesta iscrizioneNITROCROP' without personal data", () => {
   const mail = buildAdminNotificationMail();
-  assert.equal(mail.subject, "richiesta iscrizione");
-  assert.equal(mail.text, "richiesta iscrizione");
-  assert.equal(mail.html, "<p>richiesta iscrizione</p>");
+  assert.equal(mail.subject, "richiesta iscrizioneNITROCROP");
+  assert.equal(mail.text, "richiesta iscrizioneNITROCROP");
+  assert.equal(mail.html, "<p>richiesta iscrizioneNITROCROP</p>");
 });
 
 test("buildUserActivationMail includes username, plan and direct login link", () => {

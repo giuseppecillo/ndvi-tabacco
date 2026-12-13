@@ -95,9 +95,9 @@ function sanitizeHeader(value: string): string {
 
 export function buildAdminNotificationMail() {
   return {
-    subject: "richiesta iscrizione",
-    text: "richiesta iscrizione",
-    html: "<p>richiesta iscrizione</p>",
+    subject: "richiesta iscrizioneNITROCROP",
+    text: "richiesta iscrizioneNITROCROP",
+    html: "<p>richiesta iscrizioneNITROCROP</p>",
   };
 }
 
