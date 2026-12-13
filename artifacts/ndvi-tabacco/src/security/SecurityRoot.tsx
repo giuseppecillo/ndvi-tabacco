@@ -125,6 +125,7 @@ const signInAppearance = {
     formFieldLabel: { color: "#12301d" },
     formFieldInput: { background: "#fbfef8", color: "#12301d", border: "1px solid #a9cc96" },
     formButtonPrimary: "nc-signin-primary",
+    footerAction: { display: "none" },
     footerActionLink: "nc-signin-link",
     footerActionText: { color: "#3d5a46" },
     socialButtonsRoot: { display: "none" },
