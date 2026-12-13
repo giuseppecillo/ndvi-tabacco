@@ -22,6 +22,7 @@ import type {
 import type {
   Account,
   AcknowledgePrivacyBody,
+  ActivatePreregistrationInput,
   ClerkEmailEventInput,
   CreatePrivacyRequestBody,
   CropCatalogue,
@@ -36,9 +37,13 @@ import type {
   Message,
   PendingRegistrations,
   PlanAssignment,
+  PreregistrationActivationResult,
+  PreregistrationInput,
+  PreregistrationReceipt,
   PrivacyRequest,
   UpdateManagedPrivacyRequestBody,
   UpdateManagedUserBody,
+  UserPreregistration,
   UserUsage,
   VarietyProposal,
   VarietyProposalInput,
@@ -684,6 +689,71 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSendAdministratorActivationMutationOptions(options));
+    }
+
+export const getSubmitPreregistrationUrl = () => {
+
+
+
+
+  return `/api/auth/preregister`
+}
+
+export const submitPreregistration = async (preregistrationInput: PreregistrationInput, options?: RequestInit): Promise<PreregistrationReceipt> => {
+
+  return customFetch<PreregistrationReceipt>(getSubmitPreregistrationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      preregistrationInput,)
+  }
+);}
+
+
+
+
+export const getSubmitPreregistrationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitPreregistration>>, TError,{data: BodyType<PreregistrationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitPreregistration>>, TError,{data: BodyType<PreregistrationInput>}, TContext> => {
+
+const mutationKey = ['submitPreregistration'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitPreregistration>>, {data: BodyType<PreregistrationInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitPreregistration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitPreregistrationMutationResult = NonNullable<Awaited<ReturnType<typeof submitPreregistration>>>
+    export type SubmitPreregistrationMutationBody = BodyType<PreregistrationInput>
+    export type SubmitPreregistrationMutationError = ErrorType<void>
+
+    export const useSubmitPreregistration = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitPreregistration>>, TError,{data: BodyType<PreregistrationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof submitPreregistration>>,
+        TError,
+        {data: BodyType<PreregistrationInput>},
+        TContext
+      > => {
+      return useMutation(getSubmitPreregistrationMutationOptions(options));
     }
 
 export const getGetMyAccountUrl = () => {
@@ -1384,6 +1454,207 @@ export function useListPendingRegistrations<TData = Awaited<ReturnType<typeof li
 
 
 
+
+export const getListPreregistrationsUrl = () => {
+
+
+
+
+  return `/api/admin/preregistrations`
+}
+
+export const listPreregistrations = async ( options?: RequestInit): Promise<UserPreregistration[]> => {
+
+  return customFetch<UserPreregistration[]>(getListPreregistrationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPreregistrationsQueryKey = () => {
+    return [
+    `/api/admin/preregistrations`
+    ] as const;
+    }
+
+
+export const getListPreregistrationsQueryOptions = <TData = Awaited<ReturnType<typeof listPreregistrations>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPreregistrations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPreregistrationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPreregistrations>>> = ({ signal }) => listPreregistrations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPreregistrations>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPreregistrationsQueryResult = NonNullable<Awaited<ReturnType<typeof listPreregistrations>>>
+export type ListPreregistrationsQueryError = ErrorType<unknown>
+
+
+
+export function useListPreregistrations<TData = Awaited<ReturnType<typeof listPreregistrations>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPreregistrations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPreregistrationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getActivatePreregistrationUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/preregistrations/${id}/activate`
+}
+
+export const activatePreregistration = async (id: string,
+    activatePreregistrationInput: ActivatePreregistrationInput, options?: RequestInit): Promise<PreregistrationActivationResult> => {
+
+  return customFetch<PreregistrationActivationResult>(getActivatePreregistrationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      activatePreregistrationInput,)
+  }
+);}
+
+
+
+
+export const getActivatePreregistrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activatePreregistration>>, TError,{id: string;data: BodyType<ActivatePreregistrationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof activatePreregistration>>, TError,{id: string;data: BodyType<ActivatePreregistrationInput>}, TContext> => {
+
+const mutationKey = ['activatePreregistration'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof activatePreregistration>>, {id: string;data: BodyType<ActivatePreregistrationInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  activatePreregistration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActivatePreregistrationMutationResult = NonNullable<Awaited<ReturnType<typeof activatePreregistration>>>
+    export type ActivatePreregistrationMutationBody = BodyType<ActivatePreregistrationInput>
+    export type ActivatePreregistrationMutationError = ErrorType<unknown>
+
+    export const useActivatePreregistration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activatePreregistration>>, TError,{id: string;data: BodyType<ActivatePreregistrationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof activatePreregistration>>,
+        TError,
+        {id: string;data: BodyType<ActivatePreregistrationInput>},
+        TContext
+      > => {
+      return useMutation(getActivatePreregistrationMutationOptions(options));
+    }
+
+export const getRejectPreregistrationUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/preregistrations/${id}/reject`
+}
+
+export const rejectPreregistration = async (id: string, options?: RequestInit): Promise<Message> => {
+
+  return customFetch<Message>(getRejectPreregistrationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRejectPreregistrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPreregistration>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectPreregistration>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['rejectPreregistration'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectPreregistration>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  rejectPreregistration(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectPreregistrationMutationResult = NonNullable<Awaited<ReturnType<typeof rejectPreregistration>>>
+
+    export type RejectPreregistrationMutationError = ErrorType<unknown>
+
+    export const useRejectPreregistration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPreregistration>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof rejectPreregistration>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+      return useMutation(getRejectPreregistrationMutationOptions(options));
+    }
 
 export const getAssignManagedPlanUrl = (id: string,) => {
 

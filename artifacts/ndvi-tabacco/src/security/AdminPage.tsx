@@ -12,6 +12,7 @@ import { ModuleHeading } from "./ModuleHeading";
 import { REQ_LABEL, STATUS_LABEL } from "./AccountPage";
 import { SubscriptionSummary } from "./SubscriptionSummary";
 import { NotReadyNote, PendingRegistrationsCard, PlanChoice, planReady, PlanForm, UsageOverview, useInvalidatePlans, useManagedUsage } from "./PlanUsage";
+import { PreregistrationsCard } from "./PreregistrationsCard";
 import { t, useLanguage } from "../i18n/runtime";
 
 const input = "w-full rounded-xl border border-[var(--nc-line)] bg-[var(--nc-paper)] px-3 py-2.5 text-sm outline-none focus:border-[var(--nc-leaf)]";
@@ -216,6 +217,7 @@ export function AdminWorkspace({ account }: { account: Account }) {
         <ModuleHeading title="Amministrazione"><Eyebrow>Chi può vedere i campi</Eyebrow></ModuleHeading>
         <p className="mt-2 max-w-2xl text-[var(--nc-muted)]">Gestisci gli accessi. Come amministratore vedi nello strumento solo i tuoi rilievi, non quelli degli altri utenti.</p>
       </div>
+      <PreregistrationsCard writable={writable} />
       <VarietyReviewPanel />
       <InviteForm key={prefill?.email ?? "new"} prefill={prefill} writable={writable} onClearPrefill={() => setPrefill(null)} />
       <PendingRegistrationsCard onApprove={approve} canApprove={writable === true} />

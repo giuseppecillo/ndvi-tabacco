@@ -11,6 +11,7 @@ import { SubscriptionSummary } from "./SubscriptionSummary";
 import { AccountPage } from "./AccountPage";
 import { AdminPage } from "./AdminPage";
 import { InstructionsPage } from "./InstructionsPage";
+import { PreregisterPage } from "./PreregisterPage";
 import { Activation, PrivacyPage, PublicFooter } from "./PublicPages";
 import { Brand, Skeleton, SUPPORT_CONTACT, TechnicalSupport, TopBar } from "./ui";
 import { LanguageSelector } from "../i18n/LanguageSelector";
@@ -126,9 +127,11 @@ const signInAppearance = {
     formButtonPrimary: "nc-signin-primary",
     footerActionLink: "nc-signin-link",
     footerActionText: { color: "#3d5a46" },
-    dividerLine: { background: "#c6dfb7" },
-    dividerText: { color: "#3d5a46" },
-    socialButtonsBlockButton: { border: "1px solid #b9d6a8", background: "#fbfef8" },
+    socialButtonsRoot: { display: "none" },
+    socialButtonsBlockButton: { display: "none" },
+    dividerRow: { display: "none" },
+    dividerLine: { display: "none" },
+    dividerText: { display: "none" },
     identityPreviewEditButton: { color: "#1d5a34" },
     otpCodeFieldInput: { color: "#12301d", border: "1px solid #a9cc96" },
   },
@@ -162,6 +165,19 @@ function SignInPage({ embedded = false }: { embedded?: boolean }) {
           // preserves recovery steps without claiming /privacy etc.
           ? <SignIn appearance={signInAppearance} routing="hash" signUpUrl={`${basePath}/sign-up`} fallbackRedirectUrl={`${basePath}/user-portal`} />
           : <SignIn appearance={signInAppearance} routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} fallbackRedirectUrl={`${basePath}/user-portal`} />}
+        <div className="nc-signin-panel mt-4 text-center text-sm text-[var(--nc-ink)]">
+          <p className="font-medium text-[var(--nc-leaf)]">{t("Non sei ancora iscritto?")}</p>
+          <p className="mt-1 text-xs text-[var(--nc-muted)]">
+            {t("Compila la preiscrizione per richiedere l’attivazione delle credenziali e del piano.")}
+          </p>
+          <Link
+            href="/sign-up"
+            className="mt-3 inline-flex min-h-[42px] items-center justify-center rounded-full border border-[var(--nc-leaf)] bg-[#e9f2e3] px-5 py-2 text-sm font-semibold text-[var(--nc-leaf)] transition hover:bg-[#dcebd3]"
+            data-testid="link-signin-preregister"
+          >
+            {t("Richiedi l’iscrizione")}
+          </Link>
+        </div>
         <div className="nc-signin-panel mt-5 space-y-3 text-center text-sm text-[var(--nc-muted)]">
           <p><Link href="/privacy" className="underline">Leggi l’informativa privacy e cookie</Link></p>
           <p>Assistenza per recupero e cambio password:<br />
@@ -189,23 +205,7 @@ function SignUpPage() {
   }
 
   if (!inFlow) {
-    return (
-      <AuthShell aside={null}>
-        <div className="w-[440px] max-w-full rounded-2xl border border-[var(--nc-line)] bg-[#fbf8f1] p-7">
-          <p className="nc-mono text-xs uppercase tracking-[0.18em] text-[var(--nc-wheat)]">Solo su invito</p>
-          <h1 className="nc-display mt-2 text-3xl font-semibold text-[var(--nc-leaf)]">La registrazione libera non è disponibile</h1>
-          <ol className="mt-5 list-decimal space-y-2 pl-5 text-sm text-[var(--nc-ink)]/85">
-            <li>Chiedi all'amministratore di autorizzare il tuo indirizzo email.</li>
-            <li>Apri il link nell'email di invito ricevuta: ti porterà qui. Il link vale 7 giorni.</li>
-            <li>Scegli la tua password e conferma la presa visione dell'informativa.</li>
-          </ol>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="/sign-in" className="rounded-full bg-[var(--nc-leaf)] px-5 py-2.5 text-sm font-semibold text-[var(--nc-paper)]">Ho già un account</Link>
-            <Link href="/" className="rounded-full border border-[var(--nc-line)] px-5 py-2.5 text-sm font-semibold text-[var(--nc-leaf)]">Torna alla home</Link>
-          </div>
-        </div>
-      </AuthShell>
-    );
+    return <PreregisterPage />;
   }
   return (
     <AuthShell aside={

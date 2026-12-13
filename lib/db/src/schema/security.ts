@@ -44,3 +44,26 @@ export const securityEventsTable = pgTable("security_events", {
   action: text("action").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const userPreregistrationsTable = pgTable("user_preregistrations", {
+  id: text("id").primaryKey(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  email: text("email").notNull(),
+  username: text("username").notNull(),
+  passwordHash: text("password_hash"),
+  plan: text("plan").notNull(),
+  phone: text("phone").notNull(),
+  address: text("address").notNull(),
+  city: text("city").notNull(),
+  province: text("province").notNull(),
+  taxCode: text("tax_code").notNull(),
+  vatNumber: text("vat_number").notNull().default(""),
+  status: text("status").notNull().default("pending"),
+  activatedUserId: text("activated_user_id").references(() => appUsersTable.id, { onDelete: "set null" }),
+  adminNotifiedAt: timestamp("admin_notified_at", { withTimezone: true }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export const insertUserPreregistrationSchema = createInsertSchema(userPreregistrationsTable);
+export type UserPreregistrationRow = typeof userPreregistrationsTable.$inferSelect;

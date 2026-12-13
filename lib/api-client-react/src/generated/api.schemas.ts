@@ -243,6 +243,133 @@ export interface PendingRegistrations {
   nextOffset: number | null;
 }
 
+export type PreregistrationInputPlan = typeof PreregistrationInputPlan[keyof typeof PreregistrationInputPlan];
+
+
+export const PreregistrationInputPlan = {
+  standard: 'standard',
+  pro: 'pro',
+} as const;
+
+export interface PreregistrationInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  firstName: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  lastName: string;
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 4
+     * @maxLength 64
+     */
+  username: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  password: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  confirmPassword: string;
+  plan: PreregistrationInputPlan;
+  /**
+     * @minLength 5
+     * @maxLength 40
+     */
+  phone: string;
+  /**
+     * @minLength 2
+     * @maxLength 200
+     */
+  address: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  city: string;
+  /**
+     * @minLength 2
+     * @maxLength 80
+     */
+  province: string;
+  /**
+     * @minLength 5
+     * @maxLength 32
+     */
+  taxCode: string;
+  /** @maxLength 32 */
+  vatNumber?: string;
+}
+
+export interface PreregistrationReceipt {
+  id: string;
+  email: string;
+  message: string;
+  adminNotified: boolean;
+}
+
+export type UserPreregistrationPlan = typeof UserPreregistrationPlan[keyof typeof UserPreregistrationPlan];
+
+
+export const UserPreregistrationPlan = {
+  standard: 'standard',
+  pro: 'pro',
+} as const;
+
+export type UserPreregistrationStatus = typeof UserPreregistrationStatus[keyof typeof UserPreregistrationStatus];
+
+
+export const UserPreregistrationStatus = {
+  pending: 'pending',
+  activated: 'activated',
+  rejected: 'rejected',
+} as const;
+
+export interface UserPreregistration {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  username: string;
+  plan: UserPreregistrationPlan;
+  phone: string;
+  address: string;
+  city: string;
+  province: string;
+  taxCode: string;
+  vatNumber: string;
+  status: UserPreregistrationStatus;
+  /** @nullable */
+  activatedUserId?: string | null;
+  /** @nullable */
+  adminNotifiedAt?: string | null;
+  /** @nullable */
+  reviewedAt?: string | null;
+  createdAt: string;
+}
+
+export type ActivatePreregistrationInputPlan = typeof ActivatePreregistrationInputPlan[keyof typeof ActivatePreregistrationInputPlan];
+
+
+export const ActivatePreregistrationInputPlan = {
+  standard: 'standard',
+  pro: 'pro',
+} as const;
+
+export interface ActivatePreregistrationInput {
+  plan: ActivatePreregistrationInputPlan;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  startsOn: string;
+}
+
 export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
 
 
@@ -278,6 +405,12 @@ export interface Account {
   subscriptionDaysRemaining: number | null;
   subscriptionExpired: boolean;
   subscriptionExempt: boolean;
+}
+
+export interface PreregistrationActivationResult {
+  account: Account;
+  emailSent: boolean;
+  message: string;
 }
 
 export type PrivacyRequestType = typeof PrivacyRequestType[keyof typeof PrivacyRequestType];

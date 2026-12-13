@@ -137,6 +137,22 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+  /auth/preregister:
+    post:
+      operationId: submitPreregistration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PreregistrationInput" }
+      responses:
+        "201":
+          description: Pre-registration saved and administrator notified
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PreregistrationReceipt" }
+        "400": { description: Invalid input }
+        "409": { description: Email or username already registered }
   /auth/me:
     get:
       operationId: getMyAccount
@@ -262,6 +278,44 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PendingRegistrations" }
+  /admin/preregistrations:
+    get:
+      operationId: listPreregistrations
+      responses:
+        "200":
+          description: User pre-registration requests awaiting administrator review
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/UserPreregistration" }
+  /admin/preregistrations/{id}/activate:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: activatePreregistration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActivatePreregistrationInput" }
+      responses:
+        "200":
+          description: User credentials and annual plan activated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PreregistrationActivationResult" }
+  /admin/preregistrations/{id}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: rejectPreregistration
+      responses:
+        "200":
+          description: Pre-registration rejected
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
   /admin/users/{id}/plan:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -559,6 +613,65 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PendingRegistration" }
         nextOffset: { type: [integer, "null"] }
+    PreregistrationInput:
+      type: object
+      required: [firstName, lastName, email, username, password, confirmPassword, plan, phone, address, city, province, taxCode]
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 80 }
+        lastName: { type: string, minLength: 1, maxLength: 80 }
+        email: { type: string, format: email, maxLength: 254 }
+        username: { type: string, minLength: 4, maxLength: 64 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        confirmPassword: { type: string, minLength: 8, maxLength: 128 }
+        plan: { type: string, enum: [standard, pro] }
+        phone: { type: string, minLength: 5, maxLength: 40 }
+        address: { type: string, minLength: 2, maxLength: 200 }
+        city: { type: string, minLength: 2, maxLength: 120 }
+        province: { type: string, minLength: 2, maxLength: 80 }
+        taxCode: { type: string, minLength: 5, maxLength: 32 }
+        vatNumber: { type: string, maxLength: 32 }
+    PreregistrationReceipt:
+      type: object
+      required: [id, email, message, adminNotified]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        message: { type: string }
+        adminNotified: { type: boolean }
+    UserPreregistration:
+      type: object
+      required: [id, firstName, lastName, email, username, plan, phone, address, city, province, taxCode, vatNumber, status, createdAt]
+      properties:
+        id: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string }
+        username: { type: string }
+        plan: { type: string, enum: [standard, pro] }
+        phone: { type: string }
+        address: { type: string }
+        city: { type: string }
+        province: { type: string }
+        taxCode: { type: string }
+        vatNumber: { type: string }
+        status: { type: string, enum: [pending, activated, rejected] }
+        activatedUserId: { type: [string, "null"] }
+        adminNotifiedAt: { type: [string, "null"] }
+        reviewedAt: { type: [string, "null"] }
+        createdAt: { type: string }
+    ActivatePreregistrationInput:
+      type: object
+      required: [plan, startsOn]
+      properties:
+        plan: { type: string, enum: [standard, pro] }
+        startsOn: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+    PreregistrationActivationResult:
+      type: object
+      required: [account, emailSent, message]
+      properties:
+        account: { $ref: "#/components/schemas/Account" }
+        emailSent: { type: boolean }
+        message: { type: string }
     Account:
       type: object
       required: [id, email, name, role, status, privacyAcknowledged, privacyVersion, activated, createdAt, subscriptionExpiresAt, subscriptionDurationDays, subscriptionDaysRemaining, subscriptionExpired, subscriptionExempt]

@@ -199,6 +199,57 @@ export const SendAdministratorActivationResponse = zod.object({
 })
 
 
+export const submitPreregistrationBodyFirstNameMax = 80;
+
+export const submitPreregistrationBodyLastNameMax = 80;
+
+export const submitPreregistrationBodyEmailMax = 254;
+
+export const submitPreregistrationBodyUsernameMin = 4;
+export const submitPreregistrationBodyUsernameMax = 64;
+
+export const submitPreregistrationBodyPasswordMin = 8;
+export const submitPreregistrationBodyPasswordMax = 128;
+
+export const submitPreregistrationBodyConfirmPasswordMin = 8;
+export const submitPreregistrationBodyConfirmPasswordMax = 128;
+
+export const submitPreregistrationBodyPhoneMin = 5;
+export const submitPreregistrationBodyPhoneMax = 40;
+
+export const submitPreregistrationBodyAddressMin = 2;
+export const submitPreregistrationBodyAddressMax = 200;
+
+export const submitPreregistrationBodyCityMin = 2;
+export const submitPreregistrationBodyCityMax = 120;
+
+export const submitPreregistrationBodyProvinceMin = 2;
+export const submitPreregistrationBodyProvinceMax = 80;
+
+export const submitPreregistrationBodyTaxCodeMin = 5;
+export const submitPreregistrationBodyTaxCodeMax = 32;
+
+export const submitPreregistrationBodyVatNumberMax = 32;
+
+
+
+export const SubmitPreregistrationBody = zod.object({
+  "firstName": zod.string().min(1).max(submitPreregistrationBodyFirstNameMax),
+  "lastName": zod.string().min(1).max(submitPreregistrationBodyLastNameMax),
+  "email": zod.string().email().max(submitPreregistrationBodyEmailMax),
+  "username": zod.string().min(submitPreregistrationBodyUsernameMin).max(submitPreregistrationBodyUsernameMax),
+  "password": zod.string().min(submitPreregistrationBodyPasswordMin).max(submitPreregistrationBodyPasswordMax),
+  "confirmPassword": zod.string().min(submitPreregistrationBodyConfirmPasswordMin).max(submitPreregistrationBodyConfirmPasswordMax),
+  "plan": zod.enum(['standard', 'pro']),
+  "phone": zod.string().min(submitPreregistrationBodyPhoneMin).max(submitPreregistrationBodyPhoneMax),
+  "address": zod.string().min(submitPreregistrationBodyAddressMin).max(submitPreregistrationBodyAddressMax),
+  "city": zod.string().min(submitPreregistrationBodyCityMin).max(submitPreregistrationBodyCityMax),
+  "province": zod.string().min(submitPreregistrationBodyProvinceMin).max(submitPreregistrationBodyProvinceMax),
+  "taxCode": zod.string().min(submitPreregistrationBodyTaxCodeMin).max(submitPreregistrationBodyTaxCodeMax),
+  "vatNumber": zod.string().max(submitPreregistrationBodyVatNumberMax).optional()
+})
+
+
 export const GetMyAccountResponse = zod.object({
   "id": zod.string(),
   "email": zod.string(),
@@ -362,6 +413,71 @@ export const ListPendingRegistrationsResponse = zod.object({
   "registeredAt": zod.string()
 })),
   "nextOffset": zod.number().nullable()
+})
+
+
+export const ListPreregistrationsResponseItem = zod.object({
+  "id": zod.string(),
+  "firstName": zod.string(),
+  "lastName": zod.string(),
+  "email": zod.string(),
+  "username": zod.string(),
+  "plan": zod.enum(['standard', 'pro']),
+  "phone": zod.string(),
+  "address": zod.string(),
+  "city": zod.string(),
+  "province": zod.string(),
+  "taxCode": zod.string(),
+  "vatNumber": zod.string(),
+  "status": zod.enum(['pending', 'activated', 'rejected']),
+  "activatedUserId": zod.string().nullish(),
+  "adminNotifiedAt": zod.string().nullish(),
+  "reviewedAt": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListPreregistrationsResponse = zod.array(ListPreregistrationsResponseItem)
+
+
+export const ActivatePreregistrationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const activatePreregistrationBodyStartsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const ActivatePreregistrationBody = zod.object({
+  "plan": zod.enum(['standard', 'pro']),
+  "startsOn": zod.string().regex(activatePreregistrationBodyStartsOnRegExp)
+})
+
+export const ActivatePreregistrationResponse = zod.object({
+  "account": zod.object({
+  "id": zod.string(),
+  "email": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['admin', 'user']),
+  "status": zod.enum(['active', 'suspended', 'deleting']),
+  "privacyAcknowledged": zod.boolean(),
+  "privacyVersion": zod.string(),
+  "activated": zod.boolean(),
+  "createdAt": zod.string(),
+  "subscriptionExpiresAt": zod.coerce.date().nullable(),
+  "subscriptionDurationDays": zod.number().nullable(),
+  "subscriptionDaysRemaining": zod.number().nullable(),
+  "subscriptionExpired": zod.boolean(),
+  "subscriptionExempt": zod.boolean()
+}),
+  "emailSent": zod.boolean(),
+  "message": zod.string()
+})
+
+
+export const RejectPreregistrationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RejectPreregistrationResponse = zod.object({
+  "message": zod.string()
 })
 
 
