@@ -135,7 +135,7 @@ router.post("/auth/preregister", preregisterLimit, async (req, res) => {
   try {
     const recipients = await resolveAdminNotificationEmails();
     if (recipients.length > 0) {
-      const mail = buildAdminNotificationMail(saved);
+      const mail = buildAdminNotificationMail();
       for (const recipient of recipients) {
         const result = await sendTransactionalMail(recipient, mail.subject, mail.text, mail.html);
         if (result.sent) adminNotified = true;

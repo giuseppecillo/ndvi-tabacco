@@ -93,51 +93,12 @@ function sanitizeHeader(value: string): string {
   return value.replace(/[\r\n]+/g, " ").trim();
 }
 
-export function buildAdminNotificationMail(row: Omit<PreregistrationRow, "password_hash">) {
-  const planInfo = PLAN_LABELS[row.plan];
-  const vatDisplay = row.vat_number.trim() || "Non indicata";
-  const subject = sanitizeHeader(`Nuova preiscrizione NitroCrop NDVI: ${row.first_name} ${row.last_name}`);
-
-  const fields: Array<[string, string]> = [
-    ["Nome", row.first_name],
-    ["Cognome", row.last_name],
-    ["Email", row.email],
-    ["Username", row.username],
-    ["Tipologia di piano", `${planInfo.name} — ${planInfo.description}`],
-    ["Telefono", row.phone],
-    ["Indirizzo", row.address],
-    ["Comune", row.city],
-    ["Provincia", row.province],
-    ["Codice fiscale", row.tax_code],
-    ["Partita IVA", vatDisplay],
-    ["Data richiesta", row.created_at.toISOString()],
-  ];
-
-  const text = [
-    "È stata ricevuta una nuova richiesta di preiscrizione a NitroCrop NDVI.",
-    "",
-    ...fields.map(([label, value]) => `${label}: ${value}`),
-    "",
-    "Dopo le verifiche amministrative, puoi attivare l'utente e il piano dal modulo Amministrazione.",
-  ].join("\n");
-
-  const rowsHtml = fields
-    .map(
-      ([label, value]) =>
-        `<tr><td style="padding:8px 12px;border-bottom:1px solid #d8cfba;font-weight:600;color:#1f3d2b;white-space:nowrap;">${escapeHtml(label)}</td>` +
-        `<td style="padding:8px 12px;border-bottom:1px solid #d8cfba;color:#18231c;">${escapeHtml(value)}</td></tr>`,
-    )
-    .join("");
-
-  const html =
-    `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:640px;margin:0 auto;color:#18231c;">` +
-    `<h2 style="color:#1f3d2b;margin-bottom:8px;">Nuova preiscrizione NitroCrop NDVI</h2>` +
-    `<p style="color:#5d6a5f;margin-top:0;">Un nuovo utente ha compilato il modulo di preiscrizione:</p>` +
-    `<table style="width:100%;border-collapse:collapse;background:#fbf8f1;border:1px solid #d8cfba;border-radius:8px;">${rowsHtml}</table>` +
-    `<p style="margin-top:16px;color:#5d6a5f;font-size:14px;">Dopo le verifiche amministrative, puoi attivare l'account e il piano dal modulo Amministrazione di NitroCrop NDVI.</p>` +
-    `</div>`;
-
-  return { subject, text, html };
+export function buildAdminNotificationMail() {
+  return {
+    subject: "richiesta iscrizione",
+    text: "richiesta iscrizione",
+    html: "<p>richiesta iscrizione</p>",
+  };
 }
 
 export function buildUserActivationMail(
@@ -231,16 +192,10 @@ export async function sendTransactionalMail(
   }
 }
 
+export const ADMIN_PREREGISTRATION_NOTIFY_EMAIL = "giuseppecillo87@gmail.com";
+
 export async function resolveAdminNotificationEmails(): Promise<string[]> {
-  const { rows } = await pool.query<{ email: string }>(
-    "SELECT email FROM app_users WHERE role='admin' AND status='active' ORDER BY created_at ASC",
-  );
-  const emails = rows.map(r => r.email.trim().toLowerCase()).filter(Boolean);
-  const bootstrap = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
-  if (emails.length === 0 && bootstrap) {
-    emails.push(bootstrap);
-  }
-  return Array.from(new Set(emails));
+  return [ADMIN_PREREGISTRATION_NOTIFY_EMAIL];
 }
 
 function clerkErrors(err: unknown): Array<{ code?: string; meta?: { paramName?: string }; message?: string }> {

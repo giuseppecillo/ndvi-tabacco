@@ -53,27 +53,11 @@ test("preregistrationJson never exposes password_hash", () => {
   assert.equal(json.vatNumber, "01234567890");
 });
 
-test("buildAdminNotificationMail includes all submitted fields and never password", () => {
-  const mail = buildAdminNotificationMail(sampleRow);
-  assert.match(mail.subject, /Mario Rossi/);
-  for (const expected of [
-    "Mario",
-    "Rossi",
-    "mario.rossi@azienda.it",
-    "mario_rossi",
-    "Pro — Fino a 50 GB di dati di rilievi e mappe di prescrizione interpolate",
-    "+39 333 1234567",
-    "Via Roma 10",
-    "Benevento",
-    "BN",
-    "RSSMRA80A01A783Z",
-    "01234567890",
-  ]) {
-    assert.ok(mail.text.includes(expected), `text missing ${expected}`);
-    assert.ok(mail.html.includes(expected), `html missing ${expected}`);
-  }
-  assert.ok(!mail.text.includes("pbkdf2_sha256"));
-  assert.ok(!mail.html.includes("pbkdf2_sha256"));
+test("buildAdminNotificationMail sends only 'richiesta iscrizione' without personal data", () => {
+  const mail = buildAdminNotificationMail();
+  assert.equal(mail.subject, "richiesta iscrizione");
+  assert.equal(mail.text, "richiesta iscrizione");
+  assert.equal(mail.html, "<p>richiesta iscrizione</p>");
 });
 
 test("buildUserActivationMail includes username, plan and direct login link", () => {
